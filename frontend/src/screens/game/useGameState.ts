@@ -4,8 +4,9 @@
 // - ゲームの状態を取る処理を1か所にまとめる。InGame は、ここから受け取った状態を画面に並べるだけにする
 // - 状態を変える操作（ゲームを始めるなど）の応答には、変わったあとの状態を載せない。
 //   変えたあとは、必ずここで GET /shared と GET /private を取り直す（AGENTS.md「情報の公開範囲」）
+// - 画面を開いたら、SSE を待たずにすぐ reload する。SSE がつながるのが遅れても、読み込み中のまま待たせないため
 // - サーバーから SSE（GET /events）で「変わった」という通知を受けたら reload する。通知には中身がないので、必ず GET で取り直す。
-//   つないだ直後にもサーバーから1回届くので、画面を開いたときと、つなぎ直したとき（切れていたあいだの変化）もそれで取る。
+//   つないだ直後にもサーバーから1回届くので、つなぎ直したとき（切れていたあいだの変化）もそれで取る。
 //   自分で状態を変えたあとも、通知を待たずに onChanged から reload する（通知より先に画面を変えるため）
 //
 // 決めていること
@@ -54,8 +55,9 @@ export function useGameState(session: Session) {
     setError(null);
   }, [gameId, playerId, token]);
 
-  // 画面を開いているあいだ、変化の通知を受け取る（別のゲームに入り直したら、つなぎ直す）
+  // 画面を開いたらすぐに取り、そのあとは変化の通知を受け取る（別のゲームに入り直したら、取り直してつなぎ直す）
   useEffect(() => {
+    void reload();
     const controller = new AbortController();
     void watchChanges({ gameId, playerId, token }, () => void reload(), setError, controller.signal);
     return () => controller.abort();
