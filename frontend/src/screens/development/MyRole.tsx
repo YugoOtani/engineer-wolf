@@ -1,11 +1,7 @@
 // 自分の役職（§4）。本人にだけ見える
 
 import type { PrivateView } from '../../api.ts';
-
-const ROLE_LABELS = {
-  ENGINEER: 'エンジニア',
-  SPY: '産業スパイ',
-} as const satisfies Record<NonNullable<PrivateView['role']>, string>;
+import { ROLE_LABELS } from '../../labels.ts';
 
 export function MyRole({ role }: { role: PrivateView['role'] }) {
   if (role === null) return null;

@@ -10,8 +10,9 @@
 
 import type { Area } from './areas.ts';
 import type { Action, CardKind } from './cards.ts';
+import type { Commit } from './cicd.ts';
 import { SPRINT_COUNT, type Game, type Phase, type Player } from './game.ts';
-import type { Role } from './roles.ts';
+import { teamOf, type Role, type Team } from './roles.ts';
 
 export interface SharedPlayerView {
   id: string;
@@ -31,6 +32,29 @@ export interface SharedAreaView {
   done: number;
 }
 
+/**
+ * コミット履歴の1件（§10 実行されたカード・カードの使用者・作業対象は全員に公開）。
+ * バグが入ったか・意図的か（§10 レビューで公開・本人と監視した情シスだけ）は出さない。終わったら result で出す
+ */
+export interface SharedCommitView {
+  id: number;
+  sprint: number;
+  playerId: string;
+  card: CardKind;
+  area: Area;
+}
+
+/** リリース判定の結果と、終わったあとにだけ公開する情報（§12） */
+export interface ResultView {
+  winner: Team;
+  /** 全員の役職と所属陣営。参加した順 */
+  players: { id: string; role: Role; team: Team }[];
+  /** 開発領域ごとの残存バグ数 */
+  areas: { area: Area; bugs: number }[];
+  /** バグが入ったコミット（バグの発生履歴）と、それが意図的なバグ混入（特殊能力の使用）だったか。古い順 */
+  bugs: { commitId: number; intentional: boolean }[];
+}
+
 /** 全員に同じ内容で見せる状態（GET /shared） */
 export interface SharedView {
   gameId: string;
@@ -43,6 +67,10 @@ export interface SharedView {
   players: SharedPlayerView[];
   /** 始まる前は空 */
   areas: SharedAreaView[];
+  /** コミット履歴。すべての開発領域の分を古い順に並べる */
+  commits: SharedCommitView[];
+  /** リリース判定の結果。終わるまでは null */
+  result: ResultView | null;
 }
 
 /** 本人だけに見せる状態（GET /private） */
@@ -75,6 +103,30 @@ export function sharedView(game: Game, connected: ReadonlySet<string>): SharedVi
     })),
     // 残存バグ数は出さない（§3、§10）
     areas: game.areas.map((a) => ({ area: a.area, required: a.required, done: a.done })),
+    commits: game.commits.map(commitView),
+    // 終わったあとにだけ、役職・残存バグ数・バグの発生履歴を公開する（§12）
+    result: game.phase === 'FINISHED' ? resultView(game) : null,
+  };
+}
+
+// バグが入ったか・意図的かは出さない
+function commitView(commit: Commit): SharedCommitView {
+  return { id: commit.id, sprint: commit.sprint, playerId: commit.playerId, card: commit.card, area: commit.area };
+}
+
+function roleView(id: string, role: Role): ResultView['players'][number] {
+  return { id, role, team: teamOf(role) };
+}
+
+// リリース判定をする前（winner がない）なら null
+function resultView(game: Game): ResultView | null {
+  if (game.winner === undefined) return null;
+  return {
+    winner: game.winner,
+    // 役職は始めたときに全員に付くので、ない人はいない
+    players: game.players.flatMap((p) => (p.role === undefined ? [] : [roleView(p.id, p.role)])),
+    areas: game.areas.map((a) => ({ area: a.area, bugs: a.bugs })),
+    bugs: game.commits.filter((c) => c.bug).map((c) => ({ commitId: c.id, intentional: c.intentional })),
   };
 }
 

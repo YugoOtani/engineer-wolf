@@ -6,7 +6,9 @@ import type { Random } from '../types/random.ts';
 import { err, ok, type Result } from '../types/result.ts';
 import { createAreas, type AreaState } from './areas.ts';
 import { drawCards, HAND_SIZE, type Action, type CardKind, type Submission } from './cards.ts';
-import { dealRoles, MIN_PLAYERS, type Role } from './roles.ts';
+import { implement, type Commit } from './cicd.ts';
+import { judgeRelease } from './release.ts';
+import { dealRoles, MIN_PLAYERS, type Role, type Team } from './roles.ts';
 
 /** スプリント数（§1。暫定） */
 export const SPRINT_COUNT = 8;
@@ -15,9 +17,11 @@ export const SPRINT_COUNT = 8;
  * ゲームの進行段階。
  * - LOBBY: 参加者を集めている
  * - DEVELOPMENT: 開発フェーズ（§9 Phase 4）。骨格では PM選出・プランニング・管理フェーズを飛ばしてここから始める。
- *   全員がカードを出したら CI/CD（§9 Phase 5）を処理する（段階5の続きで足す）
+ *   全員がカードを出したら CI/CD（§9 Phase 5）を処理し、スプリントを終えて（§9 Phase 7）次のスプリントの開発フェーズに入る。
+ *   レトロスペクティブ（§9 Phase 6）はあとで足す
+ * - FINISHED: 最終スプリントが終わり、リリース判定（§12）をした
  */
-export type Phase = 'LOBBY' | 'DEVELOPMENT';
+export type Phase = 'LOBBY' | 'DEVELOPMENT' | 'FINISHED';
 
 /**
  * 本人宛ての通知。監視結果（§5.4）、クラッキングを防いだこと（§5.6）、内通者が知る仲間の正体（§5.9）などを入れる。
@@ -59,6 +63,10 @@ export class Game {
   sprint = 0;
   /** 開発領域（§3）。始まる前は空 */
   areas: AreaState[] = [];
+  /** コミット履歴（§3）。すべての開発領域の分を古い順に並べる */
+  readonly commits: Commit[] = [];
+  /** リリース判定（§12）で勝った陣営。終わるまでは undefined */
+  winner?: Team;
   readonly #random: Random;
 
   /** 作った人（host）がホストになり、最初のプレイヤーになる（§8-1） */
@@ -121,7 +129,8 @@ export class Game {
 
   /**
    * 手札からカードを1枚出し、作業対象を決める（§9 Phase 4）。
-   * 1スプリントに1回だけ出せ、出したあとは変えられない。出したカードは手札から除く
+   * 1スプリントに1回だけ出せ、出したあとは変えられない。出したカードは手札から除く。
+   * 全員が出したら、CI/CD を処理してスプリントを終える
    */
   submit(playerId: string, action: Action): Result<void> {
     if (this.phase !== 'DEVELOPMENT') return err('いまはカードを出せません');
@@ -135,7 +144,58 @@ export class Game {
     player.hand.splice(cardIndex, 1);
     // クラッカー（§5.8）を足すまでは、選んだ行動がそのまま実行される
     player.submission = { chosen: action, executed: action };
+    if (this.players.every((p) => p.submission !== undefined)) this.#finishSprint();
     return ok(undefined);
+  }
+
+  // 全員の行動がそろったら、CI/CD を処理し、スプリントを終える。最終スプリントならリリース判定をする
+  #finishSprint(): void {
+    this.#runCiCd(); // §9 Phase 5
+    this.#refillHands(); // §9 Phase 7
+    this.#clearSubmissions();
+    if (this.sprint < SPRINT_COUNT) this.sprint += 1;
+    else this.#release(); // §12
+  }
+
+  // §9 Phase 5 確定した行動を処理する。いまは実装（Phase 5-1）だけ。
+  // コミットの並びから誰が先に出したかが分からないよう、出した順ではなく参加した順に処理する
+  #runCiCd(): void {
+    for (const player of this.players) this.#implement(player);
+  }
+
+  // 実行される行動（executed）を処理し、コミットを残す
+  #implement(player: Player): void {
+    const action = player.submission?.executed;
+    const target = this.areas.find((a) => a.area === action?.area);
+    if (action === undefined || target === undefined) return;
+
+    const bug = implement(target, action, this.#random);
+    this.commits.push({
+      id: this.commits.length + 1,
+      sprint: this.sprint,
+      playerId: player.id,
+      card: action.card,
+      area: action.area,
+      bug,
+      intentional: action.injectBug,
+    });
+  }
+
+  // §9 Phase 7 消費したカードを補充し、手札を HAND_SIZE 枚に戻す。未使用のカードは持ち越す
+  #refillHands(): void {
+    for (const player of this.players) {
+      player.hand.push(...drawCards(HAND_SIZE - player.hand.length, this.#random));
+    }
+  }
+
+  #clearSubmissions(): void {
+    for (const player of this.players) player.submission = undefined;
+  }
+
+  // §12 リリース判定をして、ゲームを終える
+  #release(): void {
+    this.winner = judgeRelease(this.areas);
+    this.phase = 'FINISHED';
   }
 
   // §8-3 役職を割り当てる

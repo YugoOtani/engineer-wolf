@@ -168,6 +168,21 @@ describe('POST /api/games/:gameId/actions', () => {
     assert.deepEqual(await res.json(), { error: 'このスプリントのカードはもう出しています' });
   });
 
+  it('全員が最終スプリントまで出すと、ゲームが終わり、共有データにリリース判定の結果が載る', async () => {
+    const { app, players } = await startedGame();
+    for (let sprint = 1; sprint <= 8; sprint++) {
+      for (const me of players) {
+        assert.equal((await postAction(app, me, { card: 'IMPLEMENT', area: 'BACKEND', injectBug: false })).status, 204);
+      }
+    }
+    const shared = await (await get(app, '/api/games/ABC234/shared', authHeaders(players[0]!))).json();
+    const { phase, commits, result } = shared as { phase: string; commits: unknown[]; result: { winner: string } };
+    assert.equal(phase, 'FINISHED');
+    assert.equal(commits.length, 24);
+    // バックエンドしか進めていないので、必要工数を消化できていない
+    assert.equal(result.winner, 'SPIES');
+  });
+
   it('ヘッダーがなければ 401', async () => {
     const { app } = await startedGame();
     const res = await app.request('/api/games/ABC234/actions', {
@@ -229,6 +244,8 @@ describe('GET /api/games/:gameId/shared', () => {
         { id: 'player-3', name: 'P2', connected: false, canMerge: false, submitted: false },
       ],
       areas: [],
+      commits: [],
+      result: null,
     });
     assert.deepEqual(await fromGuest.json(), body);
   });

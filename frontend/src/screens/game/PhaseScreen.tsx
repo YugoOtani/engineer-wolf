@@ -3,6 +3,7 @@
 import type { Session } from '../../session.ts';
 import { Development } from '../development/Development.tsx';
 import { Lobby } from '../lobby/Lobby.tsx';
+import { Result } from '../result/Result.tsx';
 import type { GameState } from './useGameState.ts';
 
 interface Props {
@@ -20,5 +21,7 @@ export function PhaseScreen({ session, state, onChanged, onLeave }: Props) {
       return <Lobby session={session} shared={state.shared} onChanged={onChanged} onLeave={onLeave} />;
     case 'DEVELOPMENT':
       return <Development session={session} shared={state.shared} me={state.private} onChanged={onChanged} />;
+    case 'FINISHED':
+      return <Result session={session} shared={state.shared} />;
   }
 }

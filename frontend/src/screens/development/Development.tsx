@@ -1,10 +1,11 @@
-// 開発フェーズ（§9 Phase 4）。進捗を見ながら、手札からカードを1枚出す。
-// 全員が出したあとの CI/CD（§9 Phase 5）は段階5の続きで足す
+// 開発フェーズ（§9 Phase 4）。進捗とコミット履歴を見ながら、手札からカードを1枚出す。
+// 全員が出すとサーバーが CI/CD を処理して次のスプリントに進むので、結果はコミット履歴と進捗に出る
 
 import type { PrivateView, SharedView } from '../../api.ts';
 import type { Session } from '../../session.ts';
 import { ActionForm } from './ActionForm.tsx';
 import { AreaProgress } from './AreaProgress.tsx';
+import { CommitLog } from './CommitLog.tsx';
 import { MyRole } from './MyRole.tsx';
 import { MySubmission } from './MySubmission.tsx';
 import { Notices } from './Notices.tsx';
@@ -40,6 +41,7 @@ export function Development({ session, shared, me, onChanged }: Props) {
         <MySubmission submission={me.submission} />
       )}
       <SubmissionStatus players={shared.players} myId={session.playerId} />
+      <CommitLog commits={shared.commits} players={shared.players} />
     </>
   );
 }

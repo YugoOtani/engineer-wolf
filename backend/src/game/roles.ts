@@ -5,6 +5,14 @@ import { shuffle } from '../util/shuffle.ts';
 
 export type Role = 'ENGINEER' | 'SPY';
 
+/** 陣営（§4）。自社陣営（COMPANY）と産業スパイ陣営（SPIES） */
+export type Team = 'COMPANY' | 'SPIES';
+
+/** 役職の所属陣営 */
+export function teamOf(role: Role): Team {
+  return role === 'SPY' ? 'SPIES' : 'COMPANY';
+}
+
 /** ゲームを始めるのに必要な人数（仮。§13「参加人数に応じた役職構成」が決まったら見直す） */
 export const MIN_PLAYERS = 3;
 

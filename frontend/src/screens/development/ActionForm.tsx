@@ -6,7 +6,7 @@ import { useState, type FormEvent } from 'react';
 import { api, authHeaders, type PrivateView, type SharedView } from '../../api.ts';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import type { Session } from '../../session.ts';
-import { AREA_LABELS, CARD_LABELS } from './labels.ts';
+import { AREA_LABELS, CARD_LABELS } from '../../labels.ts';
 
 type Area = SharedView['areas'][number]['area'];
 type CardKind = PrivateView['hand'][number];

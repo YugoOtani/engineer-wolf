@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { Game, newPlayer, type Player } from '../../src/game/game.ts';
+import { Game, newPlayer, SPRINT_COUNT, type Player } from '../../src/game/game.ts';
 import { privateView, sharedView } from '../../src/game/view.ts';
 
 function player(n: number): Player {
@@ -29,6 +29,22 @@ function assertNotIncluded(view: unknown, secrets: string[]) {
 
 const ROLES = ['ENGINEER', 'SPY'];
 
+/** 全員が参加した順に通常実装を出す。産業スパイ（乱数 0 のときは3人目）は意図的にバグを入れる */
+function playSprint(game: Game) {
+  game.players.forEach((p, i) => {
+    const area = (['FRONTEND', 'BACKEND', 'INFRA'] as const)[i % 3]!;
+    assert.ok(game.submit(p.id, { card: 'IMPLEMENT', area, injectBug: p.role === 'SPY' }).ok);
+  });
+}
+
+/** 最後まで遊んで終わったゲーム。乱数 0 なので、すべての実装でバグが入る */
+function finishedGame(count: number): Game {
+  const game = startedGame(count);
+  for (let i = 0; i < SPRINT_COUNT; i++) playSprint(game);
+  assert.equal(game.phase, 'FINISHED');
+  return game;
+}
+
 /** だれもつながっていない */
 const NONE: ReadonlySet<string> = new Set();
 
@@ -46,6 +62,8 @@ describe('§10 情報の公開範囲', () => {
           { id: 'player-2', name: 'プレイヤー2', connected: false, canMerge: false, submitted: false },
         ],
         areas: [],
+        commits: [],
+        result: null,
       });
     });
 
@@ -89,6 +107,51 @@ describe('§10 情報の公開範囲', () => {
       assertNotIncluded(sharedView(game, NONE), ['bugs']);
     });
 
+    it('CI/CD のあと、コミットの番号・スプリント・使った人・カード・作業対象が見える（§10）', () => {
+      const game = startedGame(3);
+      playSprint(game);
+      assert.deepEqual(sharedView(game, NONE).commits, [
+        { id: 1, sprint: 1, playerId: 'player-1', card: 'IMPLEMENT', area: 'FRONTEND' },
+        { id: 2, sprint: 1, playerId: 'player-2', card: 'IMPLEMENT', area: 'BACKEND' },
+        { id: 3, sprint: 1, playerId: 'player-3', card: 'IMPLEMENT', area: 'INFRA' },
+      ]);
+    });
+
+    it('終わるまでは、コミットでバグが入ったか、意図的なバグ混入か、残存バグ数、役職を含まない', () => {
+      const game = startedGame(3);
+      for (let i = 1; i < SPRINT_COUNT; i++) playSprint(game);
+      const view = sharedView(game, NONE);
+      assert.equal(view.result, null);
+      assertNotIncluded(view, ['bug', 'intentional', ...ROLES]);
+    });
+
+    it('終わったら、勝った陣営、全員の役職と陣営、残存バグ数、バグの発生履歴が見える（§12）', () => {
+      const result = sharedView(finishedGame(3), NONE).result;
+      assert.ok(result);
+      assert.equal(result.winner, 'SPIES');
+      assert.deepEqual(result.players, [
+        { id: 'player-1', role: 'ENGINEER', team: 'COMPANY' },
+        { id: 'player-2', role: 'ENGINEER', team: 'COMPANY' },
+        { id: 'player-3', role: 'SPY', team: 'SPIES' },
+      ]);
+      assert.deepEqual(result.areas, [
+        { area: 'FRONTEND', bugs: SPRINT_COUNT },
+        { area: 'BACKEND', bugs: SPRINT_COUNT },
+        { area: 'INFRA', bugs: SPRINT_COUNT },
+      ]);
+      assert.equal(result.bugs.length, SPRINT_COUNT * 3);
+      assert.deepEqual(result.bugs.slice(0, 3), [
+        { commitId: 1, intentional: false },
+        { commitId: 2, intentional: false },
+        { commitId: 3, intentional: true },
+      ]);
+    });
+
+    it('終わったあとも、誰の token も含まない', () => {
+      const game = finishedGame(3);
+      assertNotIncluded(sharedView(game, NONE), game.players.map((p) => p.token));
+    });
+
     it('誰の手札も含まない', () => {
       assertNotIncluded(sharedView(startedGame(3), NONE), ['IMPLEMENT', 'hand']);
     });
@@ -125,6 +188,14 @@ describe('§10 情報の公開範囲', () => {
       const view = privateView(game, me);
       assert.deepEqual(view.hand, ['IMPLEMENT', 'IMPLEMENT']);
       assert.deepEqual(view.submission, { card: 'IMPLEMENT', area: 'BACKEND', injectBug: false });
+    });
+
+    it('CI/CD のあとは、選んだ行動が消え、補充された手札が見える', () => {
+      const game = startedGame(3);
+      playSprint(game);
+      const view = privateView(game, game.players[2]!);
+      assert.equal(view.submission, null);
+      assert.equal(view.hand.length, 3);
     });
 
     it('他人が出したカードと作業対象は見えない', () => {
