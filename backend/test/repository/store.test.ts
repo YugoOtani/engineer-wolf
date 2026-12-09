@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import type { IdGenerator } from '../../src/game/ids.ts';
-import type { Result } from '../../src/game/result.ts';
-import { GameStore } from '../../src/game/store.ts';
+import { GameStore } from '../../src/repository/store.ts';
+import type { IdGenerator } from '../../src/types/ids.ts';
+import type { Result } from '../../src/types/result.ts';
 
 /** 成功していることを確かめて中身を取り出す */
 function unwrap<T>(result: Result<T>): T {

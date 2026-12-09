@@ -7,7 +7,7 @@ import { HTTPException } from 'hono/http-exception';
 import { validator } from 'hono/validator';
 
 import type { ErrorResponse } from '../../shared/api.ts';
-import { GameStore } from './game/store.ts';
+import type { GameStore } from './repository/store.ts';
 
 // POST /games の本文を検証する。value の型がそのまま hc 側のリクエストの型になる
 function validateCreateGame(value: { name?: unknown }, c: Context) {

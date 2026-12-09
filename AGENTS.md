@@ -26,6 +26,8 @@
   - `backend/src/handler.ts` は API のルート定義だけ。**実行環境（Node.js、Bun、Workers など）に依存するコードは置かない。**
   - `backend/src/main.ts` は Node.js で起動する入口。起動と静的ファイルの配信はここに置く。
   - `backend/src/game/` にゲームのルールと状態を置く。HTTP のことは知らない。
+  - `backend/src/repository/` にゲームの保存と取り出し（今はメモリ上の `store`）を置く。
+  - `backend/src/types/` に、特定の機能に属さない型（`Result`、`Credentials`、`IdGenerator` など）を置く。
   - バックエンドをフロントエンドと分けてデプロイできるようにする
 - **frontend**: React と Vite。API は `hc`（`frontend/src/api.ts`）で呼ぶ。`fetch` を直接書かない。
 - **shared/api.ts**: frontend と backend で共有する型だけを置く（実行されるコードは置かない）。各 API のリクエストとレスポンスの型は、`hc` が `AppType` から決めるのでここには書かない。
@@ -57,7 +59,7 @@
 ## テスト
 
 - `node:test` を使う。ルールのテストは `RULE.md` の節番号ごとにまとめる。
-- テストは `backend/test/` に置く。`src/` と同じディレクトリ構成にする（`src/game/store.ts` のテストは `test/game/`）。
+- テストは `backend/test/` に置く。`src/` と同じディレクトリ構成にする（`src/repository/store.ts` のテストは `test/repository/store.test.ts`）。
 - 乱数（役職の割り当て、カードの抽選、バグの発生）は外から差し替えられるようにし、テストでは固定する。
 - ゲームのロジック（`game/`）は HTTP なしでテストできるように書く。
 
@@ -74,4 +76,4 @@
 - コミュニケーション、コメント、画面の文言、エラーメッセージ、コミットメッセージは日本語。
 - 依存は必要になってから足す。足すときは理由を説明できるものにする。
 - 型チェック（`npm run typecheck`）が通る状態を保つ。
-- 例外は可能な限り投げない。失敗しうる処理は `Result`（`backend/src/game/result.ts`）で成功か失敗かを返し、呼ぶ側で `ok` を見て分ける。ただしライブラリが例外を投げるケースもあるので、API境界/ライブラリの呼び出し箇所で例外のハンドリングは行う。
+- 例外は可能な限り投げない。失敗しうる処理は `Result`（`backend/src/types/result.ts`）で成功か失敗かを返し、呼ぶ側で `ok` を見て分ける。ただしライブラリが例外を投げるケースもあるので、API境界/ライブラリの呼び出し箇所で例外のハンドリングは行う。

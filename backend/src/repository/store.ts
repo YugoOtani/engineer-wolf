@@ -1,15 +1,10 @@
 // ゲームをメモリ上に持つ。サーバーは1台だけで動かす前提（AGENTS.md「状態とデプロイ」）。
 
-import { Game } from './game.ts';
-import { randomIds, type IdGenerator } from './ids.ts';
-import { err, ok, type Result } from './result.ts';
-
-/** 参加した本人にだけ返す、本人だと名乗るための情報 */
-export interface Credentials {
-  gameId: string;
-  playerId: string;
-  token: string;
-}
+import { Game } from '../game/game.ts';
+import { randomIds } from '../game/ids.ts';
+import type { Credentials } from '../types/credentials.ts';
+import type { IdGenerator } from '../types/ids.ts';
+import { err, ok, type Result } from '../types/result.ts';
 
 export class GameStore {
   readonly #games = new Map<string, Game>();

@@ -7,7 +7,7 @@ import { Hono } from 'hono';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 
-import { GameStore } from './game/store.ts';
+import { GameStore } from './repository/store.ts';
 import { createApp } from './handler.ts';
 
 const PORT = Number(process.env.PORT ?? 3000);

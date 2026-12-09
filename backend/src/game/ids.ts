@@ -1,11 +1,7 @@
-// ゲームID、プレイヤーID、トークンの作り方。テストでは固定の値を返すものに差し替える。
+// ゲームID、プレイヤーID、トークンの本物の作り方。テストでは固定の値を返すものに差し替える。
 // crypto は Node.js、ブラウザ、Workers のどれにもあるグローバルを使う（node:crypto は使わない）。
 
-export interface IdGenerator {
-  gameId(): string;
-  playerId(): string;
-  token(): string;
-}
+import type { IdGenerator } from '../types/ids.ts';
 
 // 口頭で伝えやすいように、見間違えやすい文字（0 と O、1 と I と L）を除く
 const GAME_ID_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
