@@ -3,6 +3,7 @@
 import { createApp } from '../../src/handler/main.ts';
 import { GameStore } from '../../src/repository/store.ts';
 import { GameService } from '../../src/service/game-service.ts';
+import { PubSub } from '../../src/util/pubsub.ts';
 
 export type App = ReturnType<typeof createApp>;
 
@@ -12,15 +13,18 @@ export interface Creds {
   token: string;
 }
 
-/** ゲームIDは常に ABC234、プレイヤーIDとトークンは連番、乱数は 0 に固定した app */
-export function fixedApp(): App {
+/**
+ * ゲームIDは常に ABC234、プレイヤーIDとトークンは連番、乱数は 0 に固定した app。
+ * changes を渡すと、SSE の購読の数を外から確かめられる
+ */
+export function fixedApp(changes = new PubSub()): App {
   let n = 0;
   const ids = {
     gameId: () => 'ABC234',
     playerId: () => `player-${++n}`,
     token: () => `token-${++n}`,
   };
-  return createApp(new GameService(new GameStore(), ids, () => 0));
+  return createApp(new GameService(new GameStore(), ids, () => 0, changes));
 }
 
 export function postJson(app: App, path: string, body: string) {

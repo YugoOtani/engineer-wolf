@@ -1,5 +1,6 @@
 // ゲームの操作の手順。store からゲームを取り出し、game/ のルールを当てはめて、store に保存する。
 // HTTP のことは知らない。失敗は ServiceError の種類で返し、handler/common.ts の errorResponse がステータスコードに置き換える。
+// ゲームを保存したら、そのゲームの変化を購読している人に「変わった」とだけ知らせる（中身は GET で取り直してもらう）。
 
 import { Game, type Player } from '../game/game.ts';
 import { randomIds } from '../game/ids.ts';
@@ -9,6 +10,7 @@ import type { Credentials } from '../types/credentials.ts';
 import type { IdGenerator } from '../types/ids.ts';
 import type { Random } from '../types/random.ts';
 import { err, ok, type Result } from '../types/result.ts';
+import { PubSub, type Unsubscribe } from '../util/pubsub.ts';
 
 /**
  * 失敗の種類。message は画面にそのまま出せる日本語。
@@ -30,12 +32,18 @@ export class GameService {
   readonly #store: GameStore;
   readonly #ids: IdGenerator;
   readonly #random: Random;
+  /** ゲームの変化の購読者。キーはゲームID */
+  readonly #changes: PubSub;
 
-  /** ids と random はテストで固定の値を返すものに差し替える */
-  constructor(store: GameStore, ids: IdGenerator = randomIds, random: Random = Math.random) {
+  /**
+   * ids と random はテストで固定の値を返すものに差し替える。
+   * changes はテストで購読の数を確かめるときに渡す
+   */
+  constructor(store: GameStore, ids: IdGenerator = randomIds, random: Random = Math.random, changes = new PubSub()) {
     this.#store = store;
     this.#ids = ids;
     this.#random = random;
+    this.#changes = changes;
   }
 
   /** ゲームを作る。作った人がホストになる */
@@ -46,7 +54,7 @@ export class GameService {
     }
 
     const host = this.#newPlayer(hostName);
-    this.#store.save(new Game(gameId, host, this.#random));
+    this.#commit(new Game(gameId, host, this.#random));
     return ok({ gameId, playerId: host.id, token: host.token });
   }
 
@@ -57,7 +65,7 @@ export class GameService {
 
     const result = game.join(this.#newPlayer(name));
     if (!result.ok) return err({ kind: 'REJECTED', message: result.error });
-    this.#store.save(game);
+    this.#commit(game);
     return result;
   }
 
@@ -69,7 +77,7 @@ export class GameService {
 
     const result = game.start(me.id);
     if (!result.ok) return err({ kind: 'REJECTED', message: result.error });
-    this.#store.save(game);
+    this.#commit(game);
     return result;
   }
 
@@ -85,6 +93,22 @@ export class GameService {
     const found = this.#authenticate(gameId, playerId, token);
     if (!found.ok) return found;
     return ok(privateView(found.value.game, found.value.me));
+  }
+
+  /**
+   * ゲームの状態が変わるたびに onChange を呼ぶ（参加者だけ）。何が変わったかは渡さない。
+   * 成功すると、購読をやめる関数を返す
+   */
+  subscribe(gameId: string, playerId: string, token: string, onChange: () => void): ServiceResult<Unsubscribe> {
+    const found = this.#authenticate(gameId, playerId, token);
+    if (!found.ok) return found;
+    return ok(this.#changes.subscribe(gameId, onChange));
+  }
+
+  // 変えたゲームを保存し、そのゲームを購読している人に知らせる
+  #commit(game: Game): void {
+    this.#store.save(game);
+    this.#changes.publish(game.id);
   }
 
   // ゲームを取り出し、playerId と token の組が本人のものか確かめる

@@ -34,6 +34,7 @@ backend/src/game/ids.ts            ゲームID、プレイヤーID、トーク�
 backend/src/repository/store.ts    ゲームの保存と取り出しだけ。今はメモリ上に持つ（サーバー1台が前提）
 backend/src/service/game-service.ts  操作の手順（ID を作る、store から取り出す、ルールを当てはめる、保存する）
 backend/src/util/shuffle.ts        並びのシャッフル（乱数は外から渡す）
+backend/src/util/pubsub.ts         キーごとの購読と通知（PubSub）。購読者には何も渡さない。ゲームの変化の通知（SSE）に使う
 backend/src/types/result.ts        Result（成功か失敗かを値で返す）
 backend/src/types/credentials.ts   本人だと名乗るための情報（gameId、playerId、token）
 backend/src/types/ids.ts           ID の作り方の型（テストでは固定の値を返すものに差し替える）
@@ -41,6 +42,7 @@ backend/src/types/random.ts        乱数の型（本物は Math.random。テス
 backend/test/                      テスト（node:test）。src/ と同じ構成。API のテストは HTTP サーバーなしで app.request() で呼ぶ
 frontend/src/api.ts                API のクライアント（hc）と、認証ヘッダーを作る authHeaders。型は handler/main.ts の AppType から決まる
 frontend/src/session.ts            参加中のゲームの情報（Session）の保存と読み出し（sessionStorage）
+frontend/src/sse.ts                SSE の本文を読む（readEvents）。ヘッダーで本人を確かめるため EventSource は使わない
 frontend/src/App.tsx               画面の切り替えだけ
 frontend/src/screens/<画面>/       画面と、その画面だけで使う部品（entrance/: 作成・参加、game/: 参加中のゲームの状態を取って画面を切り替える、lobby/: 開始前の待合室、development/: 開発フェーズ）
 frontend/src/components/           ゲームや API を知らない汎用の部品（TextField、ErrorMessage、Loading）
@@ -60,6 +62,9 @@ API のリクエストとレスポンスの型は `handler/` に書いたルー�
 | POST | `/api/games/:gameId/start` | ゲームを始める（ホストだけ）→ 204。役職を割り当てて開発フェーズに入る |
 | GET | `/api/games/:gameId/shared` | 全員に同じ内容の状態（参加者だけ）→ `{ gameId, phase, hostId, players: [{ id, name }] }` |
 | GET | `/api/games/:gameId/private` | 本人だけに見せる状態 → `{ role, notices: [{ message }] }`。`role` は始まる前は `null` |
+| GET | `/api/games/:gameId/events` | 状態が変わったことを SSE で知らせる（参加者だけ）。`event: changed` を送り、中身は載せない。つないだ直後にも1回送る。25秒ごとにコメント（`: keep-alive`）を送る |
+
+画面は `/events` につなぎっぱなしにし、`changed` が届くたびに `/shared` と `/private` を取り直します。切れたら1秒から30秒まで間隔を延ばしながらつなぎ直します（401・404 のときはつなぎ直さない）。
 
 本人の確認が要る API には、ヘッダー `X-Player-Id` と `X-Player-Token` を付けます（GET でも同じ形で送れるように、本文ではなくヘッダーにしています）。
 エラーは `{ error }` で、ゲームがない 404、本人を確かめられない 401、ルール上できない操作は 400 です。

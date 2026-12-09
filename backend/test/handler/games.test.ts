@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
+import { PubSub } from '../../src/util/pubsub.ts';
 import { authHeaders, fixedApp, postJson, postStart, setupGame } from './helpers.ts';
 
 describe('POST /api/games', () => {
@@ -203,5 +204,75 @@ describe('GET /api/games/:gameId/private', () => {
     const app = fixedApp();
     const [host] = await setupGame(app, 1);
     assert.equal((await get(app, '/api/games/NOPE99/private', authHeaders(host!))).status, 404);
+  });
+});
+
+describe('GET /api/games/:gameId/events', () => {
+  /** SSE の本文を読む。read() で、次に届いたまとまりを文字列で返す */
+  function sseReader(res: Response) {
+    assert.ok(res.body);
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    return {
+      async read() {
+        const { value } = await reader.read();
+        return value;
+      },
+      cancel: () => reader.cancel(),
+    };
+  }
+
+  it('つなぐと text/event-stream で、すぐに changed が1回届く', async () => {
+    const app = fixedApp();
+    const [host] = await setupGame(app, 1);
+    const res = await get(app, '/api/games/ABC234/events', authHeaders(host!));
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('Content-Type') ?? '', /^text\/event-stream/);
+
+    const events = sseReader(res);
+    assert.equal(await events.read(), 'event: changed\ndata: \n\n');
+    await events.cancel();
+  });
+
+  it('ほかの人が参加すると changed が届き、中身（名前や token）は載らない', async () => {
+    const app = fixedApp();
+    const [host] = await setupGame(app, 1);
+    const events = sseReader(await get(app, '/api/games/ABC234/events', authHeaders(host!)));
+    await events.read(); // つないだ直後の分
+
+    const joined = await postJson(app, '/api/games/ABC234/players', JSON.stringify({ name: '参加者' }));
+    const { token } = (await joined.json()) as { token: string };
+    const text = await events.read();
+    assert.equal(text, 'event: changed\ndata: \n\n');
+    assert.ok(!text?.includes('参加者') && !text?.includes(token));
+    await events.cancel();
+  });
+
+  it('接続を切ると購読をやめる', async () => {
+    const changes = new PubSub();
+    const app = fixedApp(changes);
+    const [host] = await setupGame(app, 1);
+    const events = sseReader(await get(app, '/api/games/ABC234/events', authHeaders(host!)));
+    await events.read();
+    assert.equal(changes.size('ABC234'), 1);
+
+    await events.cancel();
+    // 切断を受け取ってから購読をやめるまでを待つ
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(changes.size('ABC234'), 0);
+  });
+
+  it('ヘッダーがなければ 401、token が違えば 401（JSON のエラーで返る）', async () => {
+    const app = fixedApp();
+    const [host] = await setupGame(app, 1);
+    assert.equal((await get(app, '/api/games/ABC234/events', {})).status, 401);
+    const res = await get(app, '/api/games/ABC234/events', authHeaders({ ...host!, token: 'wrong' }));
+    assert.equal(res.status, 401);
+    assert.equal(typeof ((await res.json()) as { error: unknown }).error, 'string');
+  });
+
+  it('存在しないゲームなら 404', async () => {
+    const app = fixedApp();
+    const [host] = await setupGame(app, 1);
+    assert.equal((await get(app, '/api/games/NOPE99/events', authHeaders(host!))).status, 404);
   });
 });

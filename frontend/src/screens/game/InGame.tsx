@@ -5,7 +5,6 @@ import { Loading } from '../../components/Loading.tsx';
 import type { Session } from '../../session.ts';
 import { LeaveButton } from './LeaveButton.tsx';
 import { PhaseScreen } from './PhaseScreen.tsx';
-import { ReloadButton } from './ReloadButton.tsx';
 import { useGameState } from './useGameState.ts';
 
 export function InGame({ session, onLeave }: { session: Session; onLeave: () => void }) {
@@ -17,7 +16,6 @@ export function InGame({ session, onLeave }: { session: Session; onLeave: () => 
       {/* 取れなかったときはエラーだけを出す */}
       {state === null && error === null && <Loading />}
       <ErrorMessage message={error} />
-      <ReloadButton onReload={reload} />
       <LeaveButton onLeave={onLeave} />
     </>
   );

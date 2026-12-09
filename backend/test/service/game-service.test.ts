@@ -5,6 +5,7 @@ import { GameStore } from '../../src/repository/store.ts';
 import { GameService } from '../../src/service/game-service.ts';
 import type { IdGenerator } from '../../src/types/ids.ts';
 import type { Result } from '../../src/types/result.ts';
+import { PubSub } from '../../src/util/pubsub.ts';
 
 /** 成功していることを確かめて中身を取り出す */
 function unwrap<T, E>(result: Result<T, E>): T {
@@ -150,5 +151,74 @@ describe('§8 ゲームの準備', () => {
         error: { kind: 'REJECTED', message: 'ゲームを始められるのはホストだけです' },
       });
     });
+  });
+});
+
+// §10 情報の公開範囲：変化の通知には中身を載せない（購読者には何も渡さない）
+describe('§10 ゲームの変化の通知', () => {
+  /** ホストがゲームを作った直後の service と、その changes */
+  function setupWithHost() {
+    const changes = new PubSub();
+    const service = new GameService(new GameStore(), sequentialIds(['ABC234']), () => 0, changes);
+    const host = unwrap(service.createGame('P1'));
+    return { service, changes, host };
+  }
+
+  it('参加者が購読すると、参加と開始のたびに呼ばれる', () => {
+    const { service, host } = setupWithHost();
+    let count = 0;
+    unwrap(service.subscribe('ABC234', host.playerId, host.token, () => count++));
+
+    unwrap(service.joinGame('ABC234', 'P2'));
+    unwrap(service.joinGame('ABC234', 'P3'));
+    assert.equal(count, 2);
+    unwrap(service.startGame('ABC234', host.playerId, host.token));
+    assert.equal(count, 3);
+  });
+
+  it('失敗した操作では呼ばれない', () => {
+    const { service, host } = setupWithHost();
+    let count = 0;
+    unwrap(service.subscribe('ABC234', host.playerId, host.token, () => count++));
+
+    assert.ok(!service.joinGame('ABC234', 'P1').ok); // 同じ名前
+    assert.ok(!service.startGame('ABC234', host.playerId, host.token).ok); // 人数不足
+    assert.equal(count, 0);
+  });
+
+  it('ほかのゲームの変化では呼ばれない', () => {
+    const changes = new PubSub();
+    const service = new GameService(new GameStore(), sequentialIds(['ABC234', 'XYZ567']), () => 0, changes);
+    const host = unwrap(service.createGame('P1'));
+    unwrap(service.createGame('別のホスト'));
+    let count = 0;
+    unwrap(service.subscribe('ABC234', host.playerId, host.token, () => count++));
+
+    unwrap(service.joinGame('XYZ567', 'P2'));
+    assert.equal(count, 0);
+  });
+
+  it('返された関数で購読をやめると、呼ばれなくなる', () => {
+    const { service, changes, host } = setupWithHost();
+    let count = 0;
+    const unsubscribe = unwrap(service.subscribe('ABC234', host.playerId, host.token, () => count++));
+
+    unsubscribe();
+    unwrap(service.joinGame('ABC234', 'P2'));
+    assert.equal(count, 0);
+    assert.equal(changes.size('ABC234'), 0);
+  });
+
+  it('token が合わなければ UNAUTHORIZED で、購読されない', () => {
+    const { service, changes, host } = setupWithHost();
+    const result = service.subscribe('ABC234', host.playerId, 'wrong', () => {});
+    assert.equal(result.ok ? undefined : result.error.kind, 'UNAUTHORIZED');
+    assert.equal(changes.size('ABC234'), 0);
+  });
+
+  it('存在しないゲームは NOT_FOUND', () => {
+    const { service, host } = setupWithHost();
+    const result = service.subscribe('NOPE99', host.playerId, host.token, () => {});
+    assert.equal(result.ok ? undefined : result.error.kind, 'NOT_FOUND');
   });
 });

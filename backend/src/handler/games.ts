@@ -1,6 +1,8 @@
 // /api/games の下のルート。ハンドラはパスのすぐ後ろに書く（Hono の Best Practices）。
 // hc で型を付けるため、ルートはメソッドをつなげて書く（.post(...).get(...)）。
 // レスポンスに出すゲームの状態は service が game/view.ts を通して作る。ここで加工しないこと。
+// ハンドラでは、ルートに結びついた値（c.req.param と c.req.valid）を最初に変数に取り出し、そのあとは値だけを渡す。
+// こうしておくと、残りの処理は型を気にせず関数に切り出せる（例: sse.ts の streamChanges）。
 // ハンドラが大きくなったら、games/ フォルダに分けてハンドラを別ファイルに出す。
 
 import { Hono, type Context } from 'hono';
@@ -9,6 +11,7 @@ import { validator } from 'hono/validator';
 import type { ErrorResponse } from '../../../shared/api.ts';
 import type { GameService } from '../service/game-service.ts';
 import { errorResponse, PLAYER_ID_HEADER, TOKEN_HEADER, validateAuthHeaders } from './common.ts';
+import { streamChanges } from './sse.ts';
 
 // ゲームを作るとき・参加するときの本文を検証する。value の型がそのまま hc 側のリクエストの型になる
 function validateName(value: { name?: unknown }, c: Context) {
@@ -23,37 +26,51 @@ export function gamesRoutes(service: GameService) {
     new Hono()
       // ゲームを作る。作った人がホストになる
       .post('/', validator('json', validateName), (c) => {
-        const result = service.createGame(c.req.valid('json').name);
+        const { name } = c.req.valid('json');
+        const result = service.createGame(name);
         if (!result.ok) return errorResponse(c, result.error);
         return c.json(result.value, 200);
       })
       // ゲームに参加する
       .post('/:gameId/players', validator('json', validateName), (c) => {
-        const result = service.joinGame(c.req.param('gameId'), c.req.valid('json').name);
+        const gameId = c.req.param('gameId');
+        const { name } = c.req.valid('json');
+        const result = service.joinGame(gameId, name);
         if (!result.ok) return errorResponse(c, result.error);
         return c.json(result.value, 200);
       })
       // ゲームを始める（ホストだけ）
       .post('/:gameId/start', validator('header', validateAuthHeaders), (c) => {
+        const gameId = c.req.param('gameId');
         const headers = c.req.valid('header');
-        const result = service.startGame(c.req.param('gameId'), headers[PLAYER_ID_HEADER], headers[TOKEN_HEADER]);
+        const result = service.startGame(gameId, headers[PLAYER_ID_HEADER], headers[TOKEN_HEADER]);
         if (!result.ok) return errorResponse(c, result.error);
         // 役職は返さない。本人の役職は GET /private で取る
         return c.body(null, 204);
       })
       // 全員に同じ内容の状態（参加者だけが見られる）
       .get('/:gameId/shared', validator('header', validateAuthHeaders), (c) => {
+        const gameId = c.req.param('gameId');
         const headers = c.req.valid('header');
-        const result = service.getShared(c.req.param('gameId'), headers[PLAYER_ID_HEADER], headers[TOKEN_HEADER]);
+        const result = service.getShared(gameId, headers[PLAYER_ID_HEADER], headers[TOKEN_HEADER]);
         if (!result.ok) return errorResponse(c, result.error);
         return c.json(result.value, 200);
       })
       // 本人だけに見せる状態
       .get('/:gameId/private', validator('header', validateAuthHeaders), (c) => {
+        const gameId = c.req.param('gameId');
         const headers = c.req.valid('header');
-        const result = service.getPrivate(c.req.param('gameId'), headers[PLAYER_ID_HEADER], headers[TOKEN_HEADER]);
+        const result = service.getPrivate(gameId, headers[PLAYER_ID_HEADER], headers[TOKEN_HEADER]);
         if (!result.ok) return errorResponse(c, result.error);
         return c.json(result.value, 200);
+      })
+      // 状態が変わったことを SSE で知らせる（参加者だけ）。中身は載せない
+      .get('/:gameId/events', validator('header', validateAuthHeaders), (c) => {
+        const gameId = c.req.param('gameId');
+        const headers = c.req.valid('header');
+        return streamChanges(c, (onChange) =>
+          service.subscribe(gameId, headers[PLAYER_ID_HEADER], headers[TOKEN_HEADER], onChange),
+        );
       })
   );
 }
