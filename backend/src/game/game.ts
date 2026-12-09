@@ -11,7 +11,7 @@ import { judgeRelease } from './release.ts';
 import { dealRoles, MIN_PLAYERS, type Role, type Team } from './roles.ts';
 
 /** スプリント数（§1。暫定） */
-export const SPRINT_COUNT = 8;
+export const SPRINT_COUNT = 2;
 
 /**
  * ゲームの進行段階。
