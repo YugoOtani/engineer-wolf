@@ -3,6 +3,7 @@
 
 import type { PrivateView, SharedView } from '../../api.ts';
 import type { Session } from '../../session.ts';
+import { MyInjections } from '../game/MyInjections.tsx';
 import { MyRole } from '../game/MyRole.tsx';
 import { Notices } from '../game/Notices.tsx';
 import { ReadyButton } from './ReadyButton.tsx';
@@ -27,6 +28,7 @@ export function Retro({ session, shared, me, onChanged }: Props) {
         スプリント {shared.sprint} / {shared.sprintCount}・振り返り
       </p>
       <MyRole role={me.role} />
+      <MyInjections ids={me.injectedCommitIds} commits={shared.commits} />
       <Notices notices={me.notices} />
       <SprintProgress areas={shared.areas} progress={shared.progress} sprint={shared.sprint} />
       <SprintCommits commits={shared.commits} players={shared.players} sprint={shared.sprint} />

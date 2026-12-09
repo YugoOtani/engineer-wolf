@@ -296,11 +296,11 @@ describe('§9 Phase 5 CI/CD', () => {
       ],
     );
     assert.deepEqual(
-      game.commits.map((c) => [c.id, c.sprint, c.playerId, c.area, c.bug]),
+      game.commits.map((c) => [c.id, c.sprint, c.playerId, c.area, c.progress, c.bug]),
       [
-        [1, 1, 'player-1', 'FRONTEND', false],
-        [2, 1, 'player-2', 'FRONTEND', false],
-        [3, 1, 'player-3', 'INFRA', false],
+        [1, 1, 'player-1', 'FRONTEND', 1, false],
+        [2, 1, 'player-2', 'FRONTEND', 1, false],
+        [3, 1, 'player-3', 'INFRA', 1, false],
       ],
     );
   });

@@ -3,6 +3,7 @@
 
 import type { PrivateView, SharedView } from '../../api.ts';
 import type { Session } from '../../session.ts';
+import { MyInjections } from '../game/MyInjections.tsx';
 import { MyRole } from '../game/MyRole.tsx';
 import { Notices } from '../game/Notices.tsx';
 import { ActionForm } from './ActionForm.tsx';
@@ -27,6 +28,7 @@ export function Development({ session, shared, me, onChanged }: Props) {
         スプリント {shared.sprint} / {shared.sprintCount}・開発フェーズ
       </p>
       <MyRole role={me.role} />
+      <MyInjections ids={me.injectedCommitIds} commits={shared.commits} />
       <Notices notices={me.notices} />
       <AreaProgress areas={shared.areas} />
       {me.submission === null ? (

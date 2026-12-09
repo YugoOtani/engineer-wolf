@@ -11,31 +11,31 @@ function area(done: number, required = 5): AreaState {
 const IMPLEMENT = { card: 'IMPLEMENT', area: 'FRONTEND', injectBug: false } as const;
 
 describe('§7.1 通常実装', () => {
-  it('進捗を+1する', () => {
+  it('進捗を+1し、進んだ工数を返す', () => {
     const target = area(2);
-    implement(target, IMPLEMENT, () => 0.99);
+    assert.equal(implement(target, IMPLEMENT, () => 0.99).progress, 1);
     assert.equal(target.done, 3);
   });
 
-  it('消化済み工数は必要工数を超えない（§3）', () => {
+  it('消化済み工数は必要工数を超えない（§3）。そのとき進んだ工数は0になる', () => {
     const target = area(5);
-    implement(target, IMPLEMENT, () => 0.99);
+    assert.equal(implement(target, IMPLEMENT, () => 0.99).progress, 0);
     assert.equal(target.done, 5);
   });
 
   it('バグ発生率は1/6。乱数が1/6未満ならバグが1件増える', () => {
     const buggy = area(0);
-    assert.equal(implement(buggy, IMPLEMENT, () => 0.16), true);
+    assert.equal(implement(buggy, IMPLEMENT, () => 0.16).bug, true);
     assert.equal(buggy.bugs, 1);
 
     const clean = area(0);
-    assert.equal(implement(clean, IMPLEMENT, () => 1 / 6), false);
+    assert.equal(implement(clean, IMPLEMENT, () => 1 / 6).bug, false);
     assert.equal(clean.bugs, 0);
   });
 
   it('必要工数を消化し終わった領域でも、バグは発生する（仮）', () => {
     const target = area(5);
-    assert.equal(implement(target, IMPLEMENT, () => 0), true);
+    assert.equal(implement(target, IMPLEMENT, () => 0).bug, true);
     assert.equal(target.bugs, 1);
   });
 });
@@ -43,7 +43,7 @@ describe('§7.1 通常実装', () => {
 describe('§5.7 意図的なバグ混入', () => {
   it('乱数によらず必ずバグが入り、進捗は通常どおり進む', () => {
     const target = area(0);
-    assert.equal(implement(target, { ...IMPLEMENT, injectBug: true }, () => 0.99), true);
+    assert.deepEqual(implement(target, { ...IMPLEMENT, injectBug: true }, () => 0.99), { progress: 1, bug: true });
     assert.deepEqual([target.done, target.bugs], [1, 1]);
   });
 

@@ -350,7 +350,13 @@ describe('GET /api/games/:gameId/private', () => {
     const [host] = await setupGame(app, 1);
     const res = await get(app, '/api/games/ABC234/private', authHeaders(host!));
     assert.equal(res.status, 200);
-    assert.deepEqual(await res.json(), { role: null, notices: [], hand: [], submission: null });
+    assert.deepEqual(await res.json(), {
+      role: null,
+      notices: [],
+      hand: [],
+      submission: null,
+      injectedCommitIds: [],
+    });
   });
 
   // 本人の役職が返ることは test/game/view.test.ts で確かめる。ここでは全員分を合わせて数える

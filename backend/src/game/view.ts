@@ -50,6 +50,8 @@ export interface SharedCommitView {
   playerId: string;
   card: CardKind;
   area: Area;
+  /** このコミットで進んだ工数（§10 開発進捗は全員に公開） */
+  progress: number;
 }
 
 /** リリース判定の結果と、終わったあとにだけ公開する情報（§12） */
@@ -93,6 +95,8 @@ export interface PrivateView {
   hand: CardKind[];
   /** このスプリントに自分が選んだ行動。まだ出していなければ null */
   submission: Action | null;
+  /** 自分が意図的にバグを混入したコミット（§5.7）の番号。本人は知っている（§10）。古い順 */
+  injectedCommitIds: number[];
 }
 
 /** connected は、いまつながっているプレイヤーの ID */
@@ -123,7 +127,14 @@ export function sharedView(game: Game, connected: ReadonlySet<string>): SharedVi
 
 // バグが入ったか・意図的かは出さない
 function commitView(commit: Commit): SharedCommitView {
-  return { id: commit.id, sprint: commit.sprint, playerId: commit.playerId, card: commit.card, area: commit.area };
+  return {
+    id: commit.id,
+    sprint: commit.sprint,
+    playerId: commit.playerId,
+    card: commit.card,
+    area: commit.area,
+    progress: commit.progress,
+  };
 }
 
 function progressView(progress: SprintProgress): SprintProgressView {
@@ -148,16 +159,22 @@ function resultView(game: Game): ResultView | null {
 
 /**
  * me は game.authenticate で確かめた本人。
- * game はいまは使わないが、内通者が知る仲間（§5.9）や終了後の公開（§12）のように、ゲーム全体を見て決めるものを足すときに使う
+ * game は、自分のコミットのようにゲーム全体から本人の分を選ぶものに使う。内通者が知る仲間（§5.9）もここで足す
  */
-export function privateView(_game: Game, me: Player): PrivateView {
+export function privateView(game: Game, me: Player): PrivateView {
   return {
     role: me.role ?? null,
     notices: me.notices.map((n) => ({ message: n.message })),
     hand: [...me.hand],
     // 自分が選んだ行動を見せる。実際に実行される行動（executed）は、クラッカー（§5.8）がいると違うことがあり、本人に見せるかは別に決める
     submission: me.submission === undefined ? null : actionView(me.submission.chosen),
+    injectedCommitIds: injectedCommitIds(game, me),
   };
+}
+
+// 自分のコミットのうち、意図的にバグを混入したもの。他人のコミットの intentional は見せない
+function injectedCommitIds(game: Game, me: Player): number[] {
+  return game.commits.filter((c) => c.playerId === me.id && c.intentional).map((c) => c.id);
 }
 
 function actionView(action: Action): Action {

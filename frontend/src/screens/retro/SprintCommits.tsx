@@ -20,7 +20,7 @@ export function SprintCommits({ commits, players, sprint }: Props) {
           .filter((c) => c.sprint === sprint)
           .map((c) => (
             <li key={c.id}>
-              {names.get(c.playerId)} が{AREA_LABELS[c.area]}に{CARD_LABELS[c.card]}
+              {names.get(c.playerId)} が{AREA_LABELS[c.area]}に{CARD_LABELS[c.card]}（+{c.progress}）
             </li>
           ))}
       </ol>

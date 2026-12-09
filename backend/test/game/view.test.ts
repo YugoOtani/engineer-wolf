@@ -114,14 +114,21 @@ describe('§10 情報の公開範囲', () => {
       assertNotIncluded(sharedView(game, NONE), ['bugs']);
     });
 
-    it('CI/CD のあと、コミットの番号・スプリント・使った人・カード・作業対象が見える（§10）', () => {
+    it('CI/CD のあと、コミットの番号・スプリント・使った人・カード・作業対象・進んだ工数が見える（§10）', () => {
       const game = startedGame(3);
       playSprint(game);
       assert.deepEqual(sharedView(game, NONE).commits, [
-        { id: 1, sprint: 1, playerId: 'player-1', card: 'IMPLEMENT', area: 'FRONTEND' },
-        { id: 2, sprint: 1, playerId: 'player-2', card: 'IMPLEMENT', area: 'BACKEND' },
-        { id: 3, sprint: 1, playerId: 'player-3', card: 'IMPLEMENT', area: 'INFRA' },
+        { id: 1, sprint: 1, playerId: 'player-1', card: 'IMPLEMENT', area: 'FRONTEND', progress: 1 },
+        { id: 2, sprint: 1, playerId: 'player-2', card: 'IMPLEMENT', area: 'BACKEND', progress: 1 },
+        { id: 3, sprint: 1, playerId: 'player-3', card: 'IMPLEMENT', area: 'INFRA', progress: 1 },
       ]);
+    });
+
+    it('必要工数を消化し終わった領域へのコミットは、進んだ工数が0と見える', () => {
+      const game = startedGame(3);
+      game.areas[0]!.done = game.areas[0]!.required;
+      playSprint(game);
+      assert.equal(sharedView(game, NONE).commits[0]!.progress, 0);
     });
 
     it('振り返り（§9 Phase 6）では、準備完了にした人と、スプリントごとの CI/CD を終えた時点の進捗が見える', () => {
@@ -214,7 +221,13 @@ describe('§10 情報の公開範囲', () => {
   describe('個人データ（本人だけ）', () => {
     it('始まる前は役職がなく、通知もない', () => {
       const game = gameWith(3);
-      assert.deepEqual(privateView(game, game.players[1]!), { role: null, notices: [], hand: [], submission: null });
+      assert.deepEqual(privateView(game, game.players[1]!), {
+        role: null,
+        notices: [],
+        hand: [],
+        submission: null,
+        injectedCommitIds: [],
+      });
     });
 
     it('始まったら自分の手札が見え、出したカードは手札から消えて、選んだ行動として見える', () => {
@@ -268,6 +281,23 @@ describe('§10 情報の公開範囲', () => {
       assertNotIncluded(view, others.flatMap((p) => [p.id, p.token]));
       // 役職は自分の1つだけ
       assertNotIncluded({ ...view, role: undefined }, ROLES);
+    });
+
+    it('自分が意図的にバグを混入したコミットの番号が、スプリントをまたいで見える（§5.7）', () => {
+      const game = startedGame(3);
+      // 乱数 0 のとき、3人目が産業スパイ。コミットは参加した順なので、3番と6番が産業スパイの分
+      playSprint(game);
+      playSprint(game);
+      assert.deepEqual(privateView(game, game.players[2]!).injectedCommitIds, [3, 6]);
+    });
+
+    it('他人の意図的なバグ混入は見えない。乱数で入ったバグも、自分のコミットだと分からない', () => {
+      const game = startedGame(3);
+      // 乱数 0 なので、エンジニアのコミットにもバグが入る
+      playSprint(game);
+      for (const me of game.players.slice(0, 2)) {
+        assert.deepEqual(privateView(game, me).injectedCommitIds, []);
+      }
     });
 
     it('自分の token も返さない（知っている値でも、レスポンスに載せる理由がない）', () => {

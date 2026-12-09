@@ -18,7 +18,7 @@ export function BugHistory({ commits, players, result }: Props) {
       <ol>
         {commits.map((c) => (
           <li key={c.id}>
-            スプリント{c.sprint}: {names.get(c.playerId)} が{AREA_LABELS[c.area]}に{CARD_LABELS[c.card]}
+            スプリント{c.sprint}: {names.get(c.playerId)} が{AREA_LABELS[c.area]}に{CARD_LABELS[c.card]}（+{c.progress}）
             {bugLabel(bugs.get(c.id))}
           </li>
         ))}

@@ -1,4 +1,4 @@
-// コミット履歴（§3、§10）。誰がどのカードをどの領域に使ったか。新しいスプリントを上に出す。
+// コミット履歴（§3、§10）。誰がどのカードをどの領域に使い、どれだけ進んだか。新しいスプリントを上に出す。
 // バグが入ったかどうかは、終わるまで分からない
 
 import type { SharedView } from '../../api.ts';
@@ -18,7 +18,7 @@ export function CommitLog({ commits, players }: Props) {
       <ol reversed>
         {[...commits].reverse().map((c) => (
           <li key={c.id}>
-            スプリント{c.sprint}: {names.get(c.playerId)} が{AREA_LABELS[c.area]}に{CARD_LABELS[c.card]}
+            スプリント{c.sprint}: {names.get(c.playerId)} が{AREA_LABELS[c.area]}に{CARD_LABELS[c.card]}（+{c.progress}）
           </li>
         ))}
       </ol>

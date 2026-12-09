@@ -222,13 +222,14 @@ export class Game {
     const target = this.areas.find((a) => a.area === action?.area);
     if (action === undefined || target === undefined) return;
 
-    const bug = implement(target, action, this.#random);
+    const { progress, bug } = implement(target, action, this.#random);
     this.commits.push({
       id: this.commits.length + 1,
       sprint: this.sprint,
       playerId: player.id,
       card: action.card,
       area: action.area,
+      progress,
       bug,
       intentional: action.injectBug,
     });

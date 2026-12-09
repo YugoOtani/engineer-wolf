@@ -49,7 +49,7 @@ frontend/src/api.ts                API のクライアント（hc）と、認証
 frontend/src/session.ts            参加中のゲームの情報（Session）の保存と読み出し。タブごとの分（sessionStorage）と、最後に入ったゲーム（localStorage）
 frontend/src/sse.ts                SSE の本文を読む（readEvents）。ヘッダーで本人を確かめるため EventSource は使わない
 frontend/src/App.tsx               画面の切り替えだけ
-frontend/src/screens/<画面>/       画面と、その画面だけで使う部品（entrance/: 作成・参加・最後に入ったゲームに戻る、game/: 参加中のゲームの状態を取って画面を切り替える・どのフェーズでも出す自分の役職と通知、lobby/: 開始前の待合室と抜けるボタン、development/: 開発フェーズの進捗・カードの提出・コミット履歴、retro/: スプリントの結果（進んだ分とこのスプリントのコミット）と準備完了、result/: リリース判定の結果と、終わったあとに公開する役職とバグの履歴）
+frontend/src/screens/<画面>/       画面と、その画面だけで使う部品（entrance/: 作成・参加・最後に入ったゲームに戻る、game/: 参加中のゲームの状態を取って画面を切り替える・どのフェーズでも出す自分の役職と通知と意図的にバグを入れたコミット、lobby/: 開始前の待合室と抜けるボタン、development/: 開発フェーズの進捗・カードの提出・コミット履歴、retro/: スプリントの結果（進んだ分とこのスプリントのコミット）と準備完了、result/: リリース判定の結果と、終わったあとに公開する役職とバグの履歴）
 frontend/src/labels.ts             役職・陣営・開発領域・カードの画面上の名前
 frontend/src/components/           ゲームや API を知らない汎用の部品（TextField、ErrorMessage、Loading）
 frontend/vite.config.ts            開発サーバーの設定（/api を backend へ中継）
@@ -70,8 +70,8 @@ API のリクエストとレスポンスの型は `handler/` に書いたルー�
 | POST | `/api/games/:gameId/actions` | 手札からカードを1枚出す `{ card, area, injectBug }` → 204。開発フェーズに1スプリント1回だけ。`injectBug: true` は産業スパイだけ。全員が出すと CI/CD を処理して、`phase` が `RETRO`（振り返り）になる |
 | POST | `/api/games/:gameId/ready` | 振り返りを終えて準備完了にする → 204。振り返りのあいだだけ。全員がそろうと手札を補充して次のスプリントの開発フェーズに進む。最終スプリントならリリース判定をして `phase` が `FINISHED` になる |
 | DELETE | `/api/games/:gameId/ready` | 準備完了を取り消す → 204。振り返りのあいだだけ |
-| GET | `/api/games/:gameId/shared` | 全員に同じ内容の状態（参加者だけ）→ `{ gameId, phase, hostId, sprint, sprintCount, players: [{ id, name, connected, canMerge, submitted, ready }], areas: [{ area, required, done }], commits: [{ id, sprint, playerId, card, area }], progress: [{ sprint, areas: [{ area, done }] }], result }`。`connected` は、いま `/events` につないでいるか。`submitted` はこのスプリントのカードを出したか（何を出したかは出さない）。`ready` は振り返りで準備完了にしたか。`progress` はスプリントごとの CI/CD を終えた時点の進捗（前のスプリントと比べると、そのスプリントで進んだ分が分かる）。残存バグ数と、コミットでバグが入ったかは出さない。`result` は終わるまで `null` で、終わると `{ winner, players: [{ id, role, team }], areas: [{ area, bugs }], bugs: [{ commitId, intentional }] }`（勝った陣営、全員の役職、残存バグ数、バグの発生履歴） |
-| GET | `/api/games/:gameId/private` | 本人だけに見せる状態 → `{ role, notices: [{ message }], hand, submission }`。`role` は始まる前は `null`。`submission` はこのスプリントに自分が選んだ行動（まだなら `null`） |
+| GET | `/api/games/:gameId/shared` | 全員に同じ内容の状態（参加者だけ）→ `{ gameId, phase, hostId, sprint, sprintCount, players: [{ id, name, connected, canMerge, submitted, ready }], areas: [{ area, required, done }], commits: [{ id, sprint, playerId, card, area, progress }], progress: [{ sprint, areas: [{ area, done }] }], result }`。`connected` は、いま `/events` につないでいるか。`submitted` はこのスプリントのカードを出したか（何を出したかは出さない）。`ready` は振り返りで準備完了にしたか。コミットの `progress` はそのコミットで進んだ工数（必要工数を消化し終わった領域では 0）。`progress` はスプリントごとの CI/CD を終えた時点の進捗（前のスプリントと比べると、そのスプリントで進んだ分が分かる）。残存バグ数と、コミットでバグが入ったかは出さない。`result` は終わるまで `null` で、終わると `{ winner, players: [{ id, role, team }], areas: [{ area, bugs }], bugs: [{ commitId, intentional }] }`（勝った陣営、全員の役職、残存バグ数、バグの発生履歴） |
+| GET | `/api/games/:gameId/private` | 本人だけに見せる状態 → `{ role, notices: [{ message }], hand, submission, injectedCommitIds }`。`role` は始まる前は `null`。`submission` はこのスプリントに自分が選んだ行動（まだなら `null`）。`injectedCommitIds` は自分が意図的にバグを混入したコミットの番号（古い順） |
 | GET | `/api/games/:gameId/events` | 状態が変わったことを SSE で知らせる（参加者だけ）。`event: changed` を送り、中身は載せない。つないだ直後にも1回送る。参加者がつながったとき・切れたときにも送る。25秒ごとにコメント（`: keep-alive`）を送る |
 
 画面は `/events` につなぎっぱなしにし、`changed` が届くたびに `/shared` と `/private` を取り直します。切れたら1秒から30秒まで間隔を延ばしながらつなぎ直します（401・404 のときはつなぎ直さない）。
