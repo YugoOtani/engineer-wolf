@@ -1,0 +1,47 @@
+// API のテストで共通に使うもの（*.test.ts ではないので、これ自体はテストとして実行されない）
+
+import { createApp } from '../../src/handler/main.ts';
+import { GameStore } from '../../src/repository/store.ts';
+import { GameService } from '../../src/service/game-service.ts';
+
+export type App = ReturnType<typeof createApp>;
+
+export interface Creds {
+  gameId: string;
+  playerId: string;
+  token: string;
+}
+
+/** ゲームIDは常に ABC234、プレイヤーIDとトークンは連番、乱数は 0 に固定した app */
+export function fixedApp(): App {
+  let n = 0;
+  const ids = {
+    gameId: () => 'ABC234',
+    playerId: () => `player-${++n}`,
+    token: () => `token-${++n}`,
+  };
+  return createApp(new GameService(new GameStore(), ids, () => 0));
+}
+
+export function postJson(app: App, path: string, body: string) {
+  return app.request(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+}
+
+/** ホストがゲームを作り、ほかに (count - 1) 人が参加する。全員の Credentials を返す（先頭がホスト） */
+export async function setupGame(app: App, count: number): Promise<Creds[]> {
+  const host = (await (await postJson(app, '/api/games', JSON.stringify({ name: 'P1' }))).json()) as Creds;
+  const all = [host];
+  for (let n = 2; n <= count; n++) {
+    const res = await postJson(app, `/api/games/${host.gameId}/players`, JSON.stringify({ name: `P${n}` }));
+    all.push((await res.json()) as Creds);
+  }
+  return all;
+}
+
+export function postStart(app: App, gameId: string, headers: Record<string, string>) {
+  return app.request(`/api/games/${gameId}/start`, { method: 'POST', headers });
+}
+
+export function authHeaders(me: Creds): Record<string, string> {
+  return { 'X-Player-Id': me.playerId, 'X-Player-Token': me.token };
+}

@@ -23,10 +23,12 @@
 ## 構成
 
 - **backend**: Hono。Node.js が `.ts` を直接実行する（ビルドしない。Node.js 22.18 以上）。
-  - `backend/src/handler.ts` は API のルート定義だけ。**実行環境（Node.js、Bun、Workers など）に依存するコードは置かない。**
+  - `backend/src/handler/` に API を置く。Hono の Best Practices に合わせ、**リソースごとに1ファイル**（`games.ts` など）で `new Hono()` を作り、`main.ts` で `app.route()` でつなぐ。ハンドラはパスのすぐ後ろに書き、`hc` で型が付くようにルートはメソッドをつなげて書く（`.post(...).post(...)`）。本文の validator もそのファイルに書き、認証ヘッダーのようにリソースをまたいで使うものだけを `common.ts` に置く。ハンドラが大きくなったら、そのリソースをフォルダに分けてハンドラを別ファイルに出す。**実行環境（Node.js、Bun、Workers など）に依存するコードは置かない。**
   - `backend/src/main.ts` は Node.js で起動する入口。起動と静的ファイルの配信はここに置く。
   - `backend/src/game/` にゲームのルールと状態を置く。HTTP のことは知らない。
-  - `backend/src/repository/` にゲームの保存と取り出し（今はメモリ上の `store`）を置く。
+  - `backend/src/repository/` にゲームの保存と取り出し（今はメモリ上の `store`）を置く。**保存と取り出しだけ**を行い、ID を作る、ルールを当てはめる、といったことはしない。
+  - `backend/src/service/` に操作の手順を置く（ID を作る、`store` から取り出す、`game/` のルールを当てはめる、保存する）。HTTP のことは知らない。失敗は種類（`ServiceError`）で返し、ステータスコードへの置き換えは `handler/common.ts` の `errorResponse` で行う。
+  - `backend/src/util/` に、ゲームに限らない小さな関数（`shuffle` など）を置く。
   - `backend/src/types/` に、特定の機能に属さない型（`Result`、`Credentials`、`IdGenerator` など）を置く。
   - バックエンドをフロントエンドと分けてデプロイできるようにする
 - **frontend**: React と Vite。API は `hc`（`frontend/src/api.ts`）で呼ぶ。`fetch` を直接書かない。

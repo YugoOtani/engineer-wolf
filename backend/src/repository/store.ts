@@ -1,39 +1,21 @@
-// ゲームをメモリ上に持つ。サーバーは1台だけで動かす前提（AGENTS.md「状態とデプロイ」）。
+// ゲームの保存と取り出しだけを行う。ID を作る、ルールを当てはめる、といったことはしない（service/ で行う）。
+// 今はメモリ上に持つ。サーバーは1台だけで動かす前提（AGENTS.md「状態とデプロイ」）。
 
-import { Game } from '../game/game.ts';
-import { randomIds } from '../game/ids.ts';
-import type { Credentials } from '../types/credentials.ts';
-import type { IdGenerator } from '../types/ids.ts';
-import { err, ok, type Result } from '../types/result.ts';
+import type { Game } from '../game/game.ts';
 
 export class GameStore {
   readonly #games = new Map<string, Game>();
-  readonly #ids: IdGenerator;
 
-  constructor(ids: IdGenerator = randomIds) {
-    this.#ids = ids;
-  }
-
-  /** ゲームを作る。作った人がホストになる */
-  createGame(hostName: string): Result<Credentials> {
-    const gameId = this.#newGameId();
-    if (gameId === undefined) return err('ゲームを作れませんでした。しばらくしてからやり直してください');
-
-    const host = { id: this.#ids.playerId(), name: hostName, token: this.#ids.token() };
-    this.#games.set(gameId, new Game(gameId, host));
-    return ok({ gameId, playerId: host.id, token: host.token });
-  }
-
-  getGame(gameId: string): Game | undefined {
+  get(gameId: string): Game | undefined {
     return this.#games.get(gameId);
   }
 
-  // 使用中のIDと重なったら作り直す。100回続けて重なったら諦めて undefined を返す
-  #newGameId(): string | undefined {
-    for (let i = 0; i < 100; i++) {
-      const id = this.#ids.gameId();
-      if (!this.#games.has(id)) return id;
-    }
-    return undefined;
+  has(gameId: string): boolean {
+    return this.#games.has(gameId);
+  }
+
+  /** 新しいゲームも、変更したゲームも、これで保存する */
+  save(game: Game): void {
+    this.#games.set(game.id, game);
   }
 }

@@ -1,0 +1,154 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+
+import { GameStore } from '../../src/repository/store.ts';
+import { GameService } from '../../src/service/game-service.ts';
+import type { IdGenerator } from '../../src/types/ids.ts';
+import type { Result } from '../../src/types/result.ts';
+
+/** 成功していることを確かめて中身を取り出す */
+function unwrap<T, E>(result: Result<T, E>): T {
+  assert.ok(result.ok, result.ok ? '' : JSON.stringify(result.error));
+  return result.value;
+}
+
+/** 呼ばれた順に連番を返す。gameIds を渡すと、ゲームIDはその順に返す */
+function sequentialIds(gameIds: string[] = []): IdGenerator {
+  let n = 0;
+  let g = 0;
+  return {
+    gameId: () => gameIds[g++] ?? `GAME${g}`,
+    playerId: () => `player-${++n}`,
+    token: () => `token-${++n}`,
+  };
+}
+
+/** ID は連番、乱数は 0 に固定した service と、その store */
+function setup(gameIds: string[] = []) {
+  const store = new GameStore();
+  return { store, service: new GameService(store, sequentialIds(gameIds), () => 0) };
+}
+
+describe('§8 ゲームの準備', () => {
+  describe('作成', () => {
+    it('ゲームを作ると、作った人の gameId、playerId、token が返る', () => {
+      const { service } = setup(['ABC234']);
+      assert.deepEqual(unwrap(service.createGame('ホスト')), {
+        gameId: 'ABC234',
+        playerId: 'player-1',
+        token: 'token-2',
+      });
+    });
+
+    it('作ったゲームは store に保存され、作った人がホストで唯一のプレイヤーになる', () => {
+      const { store, service } = setup();
+      const { gameId, playerId } = unwrap(service.createGame('ホスト'));
+      const game = store.get(gameId);
+
+      assert.ok(game);
+      assert.equal(game.phase, 'LOBBY');
+      assert.equal(game.hostId, playerId);
+      assert.deepEqual(
+        game.players.map((p) => ({ id: p.id, name: p.name })),
+        [{ id: playerId, name: 'ホスト' }],
+      );
+    });
+
+    it('使用中のゲームIDと重なったら作り直す', () => {
+      const { store, service } = setup(['SAME22', 'SAME22', 'OTHER3']);
+      assert.equal(unwrap(service.createGame('A')).gameId, 'SAME22');
+      assert.equal(unwrap(service.createGame('B')).gameId, 'OTHER3');
+      assert.equal(store.get('SAME22')?.players[0]?.name, 'A');
+    });
+
+    it('ゲームIDが何度作り直しても重なるときは、例外ではなく UNAVAILABLE を返す', () => {
+      const store = new GameStore();
+      const service = new GameService(store, { ...sequentialIds(), gameId: () => 'SAME22' }, () => 0);
+      unwrap(service.createGame('A'));
+
+      const result = service.createGame('B');
+      assert.equal(result.ok ? undefined : result.error.kind, 'UNAVAILABLE');
+      assert.equal(store.get('SAME22')?.players[0]?.name, 'A');
+    });
+
+    it('本物のID生成では、ゲームIDは6文字で、トークンはゲームごとに違う', () => {
+      const service = new GameService(new GameStore());
+      const a = unwrap(service.createGame('A'));
+      const b = unwrap(service.createGame('B'));
+      assert.match(a.gameId, /^[A-Z2-9]{6}$/);
+      assert.notEqual(a.token, b.token);
+      assert.notEqual(a.playerId, a.token);
+    });
+  });
+
+  describe('参加', () => {
+    it('参加すると、新しい playerId と token が作られ、そのゲームのプレイヤーに加わる', () => {
+      const { store, service } = setup(['ABC234']);
+      unwrap(service.createGame('ホスト'));
+
+      assert.deepEqual(unwrap(service.joinGame('ABC234', '参加者')), {
+        gameId: 'ABC234',
+        playerId: 'player-3',
+        token: 'token-4',
+      });
+      assert.deepEqual(store.get('ABC234')?.players.map((p) => p.name), ['ホスト', '参加者']);
+    });
+
+    it('存在しないゲームには参加できず NOT_FOUND を返す', () => {
+      const { service } = setup();
+      const result = service.joinGame('NOPE99', 'A');
+      assert.equal(result.ok ? undefined : result.error.kind, 'NOT_FOUND');
+    });
+
+    it('ルール上参加できないときは REJECTED と理由を返す', () => {
+      const { service } = setup(['ABC234']);
+      unwrap(service.createGame('ホスト'));
+      assert.deepEqual(service.joinGame('ABC234', 'ホスト'), {
+        ok: false,
+        error: { kind: 'REJECTED', message: '同じ名前の人がすでに参加しています' },
+      });
+    });
+  });
+
+  describe('開始', () => {
+    /** ホストと、ほかに2人が参加したゲーム。全員の Credentials を返す（先頭がホスト） */
+    function gameWithThree() {
+      const { store, service } = setup(['ABC234']);
+      const host = unwrap(service.createGame('P1'));
+      const others = ['P2', 'P3'].map((name) => unwrap(service.joinGame('ABC234', name)));
+      return { store, service, players: [host, ...others] };
+    }
+
+    it('ホストが始めると、保存されたゲームが開発フェーズに入り、全員に役職が付く', () => {
+      const { store, service, players } = gameWithThree();
+      const [host] = players;
+      assert.ok(service.startGame('ABC234', host!.playerId, host!.token).ok);
+
+      const game = store.get('ABC234');
+      assert.equal(game?.phase, 'DEVELOPMENT');
+      assert.ok(game?.players.every((p) => p.role !== undefined));
+    });
+
+    it('存在しないゲームは NOT_FOUND', () => {
+      const { service, players } = gameWithThree();
+      const result = service.startGame('NOPE99', players[0]!.playerId, players[0]!.token);
+      assert.equal(result.ok ? undefined : result.error.kind, 'NOT_FOUND');
+    });
+
+    it('token が合わなければ UNAUTHORIZED で、ゲームは始まらない', () => {
+      const { store, service, players } = gameWithThree();
+      const result = service.startGame('ABC234', players[0]!.playerId, players[1]!.token);
+      assert.equal(result.ok ? undefined : result.error.kind, 'UNAUTHORIZED');
+      assert.equal(store.get('ABC234')?.phase, 'LOBBY');
+    });
+
+    it('ホスト以外が始めようとすると REJECTED', () => {
+      const { service, players } = gameWithThree();
+      const guest = players[1]!;
+      assert.deepEqual(service.startGame('ABC234', guest.playerId, guest.token), {
+        ok: false,
+        error: { kind: 'REJECTED', message: 'ゲームを始められるのはホストだけです' },
+      });
+    });
+  });
+});

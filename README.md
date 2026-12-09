@@ -23,22 +23,28 @@ npm run dev -w frontend   # http://localhost:5173 ← こちらを開く
 ## コードの読み方
 
 ```
-backend/src/handler.ts             API のルート定義（Hono）。実行環境に依存するものは置かない
+backend/src/handler/main.ts        API の入口（Hono）。リソースごとのルートを app.route() でつなぐ。実行環境に依存するものは置かない
+backend/src/handler/games.ts       /api/games の下のルートとハンドラ、本文の検証
+backend/src/handler/common.ts      リソースをまたいで使うもの（認証ヘッダーの検証、エラー応答）
 backend/src/main.ts                Node.js で起動する入口。API と frontend/dist/ を配信する
-backend/src/game/game.ts           ゲームの本体（Game クラス）。HTTP のことは知らない
+backend/src/game/game.ts           ゲームの本体（Game クラス）。参加・本人の確認・開始。HTTP のことは知らない
+backend/src/game/roles.ts          役職と、その割り当て（§4）
 backend/src/game/ids.ts            ゲームID、プレイヤーID、トークンの本物の作り方
-backend/src/repository/store.ts    ゲームをメモリ上に持つ（サーバー1台が前提）
+backend/src/repository/store.ts    ゲームの保存と取り出しだけ。今はメモリ上に持つ（サーバー1台が前提）
+backend/src/service/game-service.ts  操作の手順（ID を作る、store から取り出す、ルールを当てはめる、保存する）
+backend/src/util/shuffle.ts        並びのシャッフル（乱数は外から渡す）
 backend/src/types/result.ts        Result（成功か失敗かを値で返す）
 backend/src/types/credentials.ts   本人だと名乗るための情報（gameId、playerId、token）
 backend/src/types/ids.ts           ID の作り方の型（テストでは固定の値を返すものに差し替える）
+backend/src/types/random.ts        乱数の型（本物は Math.random。テストでは固定の値を返すものに差し替える）
 backend/test/                      テスト（node:test）。src/ と同じ構成。API のテストは HTTP サーバーなしで app.request() で呼ぶ
-frontend/src/api.ts                API のクライアント（hc）。型は handler.ts の AppType から決まる
+frontend/src/api.ts                API のクライアント（hc）。型は handler/main.ts の AppType から決まる
 frontend/src/App.tsx               画面（React）
 frontend/vite.config.ts            開発サーバーの設定（/api を backend へ中継）
 shared/api.ts                      frontend と backend で共有する型
 ```
 
-API のリクエストとレスポンスの型は `handler.ts` に書いたルートから決まり、frontend で `api.games.$post(...)` と呼ぶと型が付きます。
+API のリクエストとレスポンスの型は `handler/` に書いたルートから決まり、frontend で `api.games.$post(...)` と呼ぶと型が付きます。
 エラーのレスポンスも型に乗せるには、`c.json(..., 400)` のようにステータスを数値で書きます（省略すると `res.ok` で型が絞り込めない）。
 
 ## API
@@ -46,3 +52,14 @@ API のリクエストとレスポンスの型は `handler.ts` に書いたル�
 | メソッド | パス | 内容 |
 |---|---|---|
 | POST | `/api/games` | ゲームを作る `{ name }` → `{ gameId, playerId, token }`。作った人がホストになる |
+| POST | `/api/games/:gameId/players` | ゲームに参加する `{ name }` → `{ gameId, playerId, token }`。開始前だけ。同じ名前は不可 |
+| POST | `/api/games/:gameId/start` | ゲームを始める（ホストだけ）→ 204。役職を割り当てて開発フェーズに入る |
+
+本人の確認が要る API には、ヘッダー `X-Player-Id` と `X-Player-Token` を付けます（GET でも同じ形で送れるように、本文ではなくヘッダーにしています）。
+エラーは `{ error }` で、ゲームがない 404、本人を確かめられない 401、ルール上できない操作は 400 です。
+
+## 仮に決めたこと（RULE.md §13）
+
+| 項目 | 仮の決定 | 場所 |
+|---|---|---|
+| 参加人数に応じた役職構成 | 骨格の段階では「エンジニア」と「産業スパイ」だけ。産業スパイは参加人数の3分の1（切り捨て、最低1人）。3人から始められる（動作確認しやすくするため。RULE.md の想定は6人以上） | `backend/src/game/roles.ts` の `spyCount`、`MIN_PLAYERS` |
