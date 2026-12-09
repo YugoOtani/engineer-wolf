@@ -1,4 +1,4 @@
-// サーバ側のエントリーポイント。API（app.ts）と、Vite でビルドしたフロント（frontend/dist/）を配信する。
+// サーバ側のエントリーポイント。API（handler.ts）と、Vite でビルドしたフロント（frontend/dist/）を配信する。
 
 import { relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,7 +7,8 @@ import { Hono } from 'hono';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 
-import { app as api } from './handler.ts';
+import { GameStore } from './game/store.ts';
+import { createApp } from './handler.ts';
 
 const PORT = Number(process.env.PORT ?? 3000);
 const HOST = '127.0.0.1'; // ローカル専用
@@ -16,7 +17,7 @@ const HOST = '127.0.0.1'; // ローカル専用
 const DIST_DIR = relative(process.cwd(), fileURLToPath(new URL('../../frontend/dist/', import.meta.url)));
 
 const app = new Hono();
-app.route('/', api);
+app.route('/', createApp(new GameStore()));
 app.use('/*', serveStatic({ root: DIST_DIR }));
 
 serve({ fetch: app.fetch, port: PORT, hostname: HOST }, () => {
