@@ -7,7 +7,7 @@ import { Hono } from 'hono';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 
-import { app as api } from './app.ts';
+import { app as api } from './handler.ts';
 
 const PORT = Number(process.env.PORT ?? 3000);
 const HOST = '127.0.0.1'; // ローカル専用

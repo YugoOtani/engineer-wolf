@@ -3,6 +3,6 @@
 
 import { hc } from 'hono/client';
 
-import type { AppType } from '../../backend/src/app.ts';
+import type { AppType } from '../../backend/src/handler.ts';
 
 export const api = hc<AppType>('/').api;
