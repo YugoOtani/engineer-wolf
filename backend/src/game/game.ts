@@ -13,7 +13,7 @@ import type {
   Phase,
   PublicResult,
   RoleKey,
-} from '../shared/api.ts';
+} from '../../../shared/api.ts';
 import {
   AREAS,
   CARDS,

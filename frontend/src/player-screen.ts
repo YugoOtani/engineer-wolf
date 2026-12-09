@@ -16,7 +16,7 @@ import type {
   PrivateView,
   RulesResponse,
   SharedView,
-} from '../src/shared/api.ts';
+} from '../../shared/api.ts';
 import { ApiError, callApi } from './api.ts';
 import { describeCommit, esc, implementCommits } from './format.ts';
 

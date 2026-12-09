@@ -1,5 +1,5 @@
 {
-  // ブラウザ用。client/*.ts を public/build/ に JavaScript として出力する
+  // ブラウザ用。src/*.ts を public/build/ に JavaScript として出力する
   "compilerOptions": {
     "target": "es2022",
     "module": "esnext",
@@ -11,10 +11,10 @@
     "rewriteRelativeImportExtensions": true,
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true,
-    // src/shared/api.ts（型だけ）を読むため、ルートをプロジェクト直下にする
+    // ../shared/api.ts（型だけ）を読むため、ルートをリポジトリ直下にする
     "rootDir": "..",
-    "outDir": "../public/build",
+    "outDir": "public/build",
     "skipLibCheck": true
   },
-  "include": ["./**/*.ts", "../src/shared/**/*.ts"]
+  "include": ["src/**/*.ts", "../shared/**/*.ts"]
 }

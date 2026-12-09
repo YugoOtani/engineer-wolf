@@ -1,0 +1,19 @@
+{
+  "name": "@engineer-wolf/backend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "エンジニア人狼のサーバー（REST と SSE）",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.ts",
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc -p ."
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  }
+}

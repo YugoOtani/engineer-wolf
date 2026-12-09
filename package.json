@@ -2,19 +2,19 @@
   "name": "engineer-wolf",
   "version": "0.1.0",
   "private": true,
-  "description": "エンジニア人狼の雛形（ローカル動作確認用）",
+  "description": "エンジニア人狼",
   "type": "module",
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
   "scripts": {
-    "build:client": "tsc -p client",
-    "start": "npm run build:client && node src/server.ts",
-    "test": "node --test test/*.test.ts",
-    "typecheck": "tsc -p . && tsc -p client --noEmit"
+    "build": "npm run build -w frontend",
+    "start": "npm run build && npm start -w backend",
+    "test": "npm test -w backend",
+    "typecheck": "npm run typecheck --workspaces"
   },
   "engines": {
     "node": ">=22.18"
-  },
-  "devDependencies": {
-    "@types/node": "^26.6.11",
-    "typescript": "^7.0.2"
   }
 }

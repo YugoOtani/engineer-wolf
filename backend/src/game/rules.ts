@@ -1,7 +1,7 @@
 // ゲームのルール定数。RULE.md の数値はすべてこのファイルに集める。
 // 仕様（数値・役職・カード）が変わったときは、まずこのファイルを直す。
 
-import type { AreaKey, CardDefinition, CardKind, CardType, RoleDefinition, RoleKey, Team } from '../shared/api.ts';
+import type { AreaKey, CardDefinition, CardKind, CardType, RoleDefinition, RoleKey, Team } from '../../../shared/api.ts';
 
 /** 開発領域（RULE.md §3） */
 export const AREAS: AreaKey[] = ['frontend', 'backend', 'infra'];

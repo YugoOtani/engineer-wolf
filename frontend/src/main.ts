@@ -8,7 +8,7 @@
 //   → POST /api/games/:id/join（プレイヤー2〜N）
 //   → POST /api/games/:id/start（ホストのトークンで開始）
 
-import type { JoinResponse, OkResponse, RulesResponse, SharedView, StartRequest } from '../src/shared/api.ts';
+import type { JoinResponse, OkResponse, RulesResponse, SharedView, StartRequest } from '../../shared/api.ts';
 import { ApiError, callApi } from './api.ts';
 import { PlayerScreen } from './player-screen.ts';
 import { SharedBoard } from './shared-board.ts';

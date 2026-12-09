@@ -5,7 +5,7 @@
 //   状態の取得               … REST（GET /shared と GET /private）。通知を受けたクライアントが取り直す
 //
 // 通知に中身を載せず必ず取り直させるのは、公開範囲の判定を view.ts の1か所に集めるため。
-// リクエストとレスポンスの型は src/shared/api.ts を参照。
+// リクエストとレスポンスの型は shared/api.ts を参照。
 
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -23,7 +23,7 @@ import type {
   RulesResponse,
   SharedView,
   StartRequest,
-} from './shared/api.ts';
+} from '../../shared/api.ts';
 import { GameError, type Game } from './game/game.ts';
 import { buildPrivateView, buildSharedView } from './game/view.ts';
 import { AREAS, AREA_LABELS, CARDS, ROLES, TEAMS } from './game/rules.ts';
@@ -31,7 +31,7 @@ import * as store from './store.ts';
 
 const PORT = Number(process.env.PORT ?? 3000);
 const HOST = '127.0.0.1'; // ローカル専用。外部からは接続させない
-const PUBLIC_DIR = fileURLToPath(new URL('../public/', import.meta.url));
+const PUBLIC_DIR = fileURLToPath(new URL('../../frontend/public/', import.meta.url));
 const MAX_BODY_BYTES = 10_000;
 
 // ───────────── API ─────────────
@@ -157,7 +157,7 @@ function handleEvents(req: IncomingMessage, res: ServerResponse, gameId: string,
   });
 }
 
-// ───────────── 静的ファイル（public/） ─────────────
+// ───────────── 静的ファイル（frontend/public/） ─────────────
 
 const CONTENT_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',

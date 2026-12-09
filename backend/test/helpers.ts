@@ -1,6 +1,6 @@
 // テスト用の小さな道具。
 
-import type { Card, CardType, DevActionRequest, RoleKey } from '../src/shared/api.ts';
+import type { Card, CardType, DevActionRequest, RoleKey } from '../../shared/api.ts';
 import { Game } from '../src/game/game.ts';
 import type { Rng } from '../src/game/rules.ts';
 

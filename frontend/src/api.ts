@@ -1,6 +1,6 @@
-// サーバーの API を呼ぶ小さな関数。型は src/shared/api.ts と共有している。
+// サーバーの API を呼ぶ小さな関数。型は shared/api.ts をサーバーと共有している。
 
-import type { ErrorResponse } from '../src/shared/api.ts';
+import type { ErrorResponse } from '../../shared/api.ts';
 
 /** サーバーがエラーを返したとき。message はそのまま画面に出してよい文言 */
 export class ApiError extends Error {

@@ -1,6 +1,6 @@
 // 共有ボードと個人エリアの両方で使う、表示用の小さな関数。
 
-import type { CommitView, Phase, RulesResponse, SharedView } from '../src/shared/api.ts';
+import type { CommitView, Phase, RulesResponse, SharedView } from '../../shared/api.ts';
 
 export const PHASE_LABELS: Record<Phase, string> = {
   LOBBY: 'ロビー',

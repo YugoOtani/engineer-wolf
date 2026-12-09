@@ -8,11 +8,13 @@ RULE.md（Ver.0.2）の仕様を絞って、ローカルで1ゲームを最後�
 Node.js 22.18 以上が必要です（`.ts` をビルドせずに直接実行するため）。
 
 ```bash
-npm install
-npm start        # ブラウザ用コードを変換してからサーバーを起動 → http://localhost:3000
-npm test         # ルールと情報の公開範囲のテスト
+npm install      # frontend と backend の依存をまとめて入れる（npm workspaces）
+npm start        # frontend をビルドしてから backend を起動 → http://localhost:3000
+npm test         # ルールと情報の公開範囲のテスト（backend）
 npm run typecheck
 ```
+
+frontend・backend それぞれのコマンドは `-w` で指定して実行できます（例: `npm run build -w frontend`、`npm start -w backend`）。
 
 画面上部の「新しいゲームを始める」を押すと、共有ボードと人数分の個人エリアが表示されます。
 
@@ -31,7 +33,7 @@ npm run typecheck
 | §5.7 意図的なバグ混入 | 実装済み |
 | §7 アクションカード | 5種類すべて |
 | §9 フェーズ | プランニング → 開発 → CI/CD（自動）→ レトロ → スプリント終了 |
-| §10 公開範囲 | 上の役職とカードの範囲で実装済み。共有データと個人データに分けて返す（`src/game/view.ts`） |
+| §10 公開範囲 | 上の役職とカードの範囲で実装済み。共有データと個人データに分けて返す（`backend/src/game/view.ts`） |
 | §12 リリース判定 | 実装済み。終了後に全員の役職とバグ履歴を公開 |
 
 **まだ作っていないもの**: PM選出と管理フェーズ（§6、Phase 1・3）、マージ権限、情シス、QA、セキュリティ、クラッカー、内通者、無能、フェーズの制限時間、データの保存（サーバーを止めると消える）
@@ -45,27 +47,29 @@ npm run typecheck
 ## コードの読み方
 
 ```
-src/
-  shared/api.ts     API のリクエスト・レスポンスの型（サーバーとブラウザで共有）← まずここ
-  game/rules.ts     ルールの数値・役職・カードの定義
-  game/game.ts      ゲームの状態と、状態を変える操作（ルールの本体）
-  game/view.ts      返してよい情報だけを取り出す。共有データと個人データに分ける（RULE.md §10）
-  store.ts          ゲームとトークンをメモリに保存
-  server.ts         HTTP サーバー（REST と SSE）
-client/
-  main.ts           動作確認用の1画面（共有ボードと全員の個人エリアを並べる）
-  shared-board.ts   共有ボード（全員に同じ内容が見える）
-  player-screen.ts  個人エリア（本人にしか見えない情報と操作）
-  format.ts         両方で使う表示用の関数
-  api.ts            API を呼ぶ関数
-test/               node:test のテスト（RULE.md の節番号ごと）
+shared/
+  api.ts              API のリクエスト・レスポンスの型（frontend と backend で共有）← まずここ
+backend/
+  src/game/rules.ts   ルールの数値・役職・カードの定義
+  src/game/game.ts    ゲームの状態と、状態を変える操作（ルールの本体）
+  src/game/view.ts    返してよい情報だけを取り出す。共有データと個人データに分ける（RULE.md §10）
+  src/store.ts        ゲームとトークンをメモリに保存
+  src/server.ts       HTTP サーバー（REST と SSE）。frontend/public/ の静的ファイルも配信する
+  test/               node:test のテスト（RULE.md の節番号ごと）
+frontend/
+  src/main.ts         動作確認用の1画面（共有ボードと全員の個人エリアを並べる）
+  src/shared-board.ts 共有ボード（全員に同じ内容が見える）
+  src/player-screen.ts 個人エリア（本人にしか見えない情報と操作）
+  src/format.ts       両方で使う表示用の関数
+  src/api.ts          API を呼ぶ関数
+  public/             index.html と style.css。ビルド結果は public/build/ に出る
 ```
 
 依存しているのは開発用の `typescript` と `@types/node` だけで、サーバーは Node.js の標準機能だけで動きます。
 
 ## API
 
-型の詳細は `src/shared/api.ts` を参照してください。`token` が必要なものは `Authorization: Bearer <token>` を付けて呼びます。
+型の詳細は `shared/api.ts` を参照してください。`token` が必要なものは `Authorization: Bearer <token>` を付けて呼びます。
 
 | メソッド | パス | 内容 | token |
 |---|---|---|---|
@@ -90,4 +94,4 @@ test/               node:test のテスト（RULE.md の節番号ごと）
 
 通知に中身を載せず、必ず取り直す作りにしています。こうすると、誰に何を見せるかの判定が `view.ts` の1か所にまとまり、情報が漏れにくくなります。共有データを作る `buildSharedView()` は「誰が見ているか」を受け取らないので、個人データが紛れ込む余地がありません。
 
-> **確認用の1画面だけの例外**: 本番ではスマホごとに SSE を1本ずつ張ります。ただし、この画面でパネルごとに張ると、ブラウザの同時接続数の上限（同じサーバーへ6本まで）を使い切ってしまいます。そうなるとデータの取得が順番待ちで止まり、何も表示されません。そのため確認用の画面では SSE を1本だけ張っています（`client/main.ts` の `connectEvents()`）。通知が来たら共有データを1回だけ取って共有ボードに表示し、個人データは各個人エリアがそれぞれのトークンで取ります。
+> **確認用の1画面だけの例外**: 本番ではスマホごとに SSE を1本ずつ張ります。ただし、この画面でパネルごとに張ると、ブラウザの同時接続数の上限（同じサーバーへ6本まで）を使い切ってしまいます。そうなるとデータの取得が順番待ちで止まり、何も表示されません。そのため確認用の画面では SSE を1本だけ張っています（`frontend/src/main.ts` の `connectEvents()`）。通知が来たら共有データを1回だけ取って共有ボードに表示し、個人データは各個人エリアがそれぞれのトークンで取ります。

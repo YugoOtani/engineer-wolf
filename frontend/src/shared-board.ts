@@ -4,7 +4,7 @@
 // 表示するもの: スプリントとフェーズ、開発進捗とテスト結果、誰が提出・準備完了したか、コミットログ。
 // ゲーム終了後は、全員の役職・残存バグ数・バグの発生履歴も表示する（RULE.md §12）。
 
-import type { RulesResponse, SharedView } from '../src/shared/api.ts';
+import type { RulesResponse, SharedView } from '../../shared/api.ts';
 import { PHASE_LABELS, describeCommit, esc } from './format.ts';
 
 export class SharedBoard {

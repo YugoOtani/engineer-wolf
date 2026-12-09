@@ -9,7 +9,7 @@
 // buildSharedView は「誰が見ているか」を受け取らない。そのため、個人データが紛れ込む余地がない。
 // 公開範囲を変えるときは、このファイルと test/view.test.ts を一緒に直す。
 
-import type { CommitView, PrivateView, SharedView } from '../shared/api.ts';
+import type { CommitView, PrivateView, SharedView } from '../../../shared/api.ts';
 import type { Commit, Game } from './game.ts';
 import { AREAS } from './rules.ts';
 
