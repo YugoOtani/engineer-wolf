@@ -38,8 +38,11 @@ backend/src/types/credentials.ts   本人だと名乗るための情報（gameId
 backend/src/types/ids.ts           ID の作り方の型（テストでは固定の値を返すものに差し替える）
 backend/src/types/random.ts        乱数の型（本物は Math.random。テストでは固定の値を返すものに差し替える）
 backend/test/                      テスト（node:test）。src/ と同じ構成。API のテストは HTTP サーバーなしで app.request() で呼ぶ
-frontend/src/api.ts                API のクライアント（hc）。型は handler/main.ts の AppType から決まる
-frontend/src/App.tsx               画面（React）
+frontend/src/api.ts                API のクライアント（hc）と、認証ヘッダーを作る authHeaders。型は handler/main.ts の AppType から決まる
+frontend/src/session.ts            参加中のゲームの情報（Session）の保存と読み出し（sessionStorage）
+frontend/src/App.tsx               画面の切り替えだけ
+frontend/src/screens/<画面>/       画面と、その画面だけで使う部品（entrance/: 作成・参加、lobby/: 開始前の待合室）
+frontend/src/components/           ゲームや API を知らない汎用の部品（TextField、ErrorMessage）
 frontend/vite.config.ts            開発サーバーの設定（/api を backend へ中継）
 shared/api.ts                      frontend と backend で共有する型
 ```
