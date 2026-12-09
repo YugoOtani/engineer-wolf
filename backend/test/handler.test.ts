@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { GameStore } from './game/store.ts';
-import { createApp } from './handler.ts';
+import { GameStore } from '../src/game/store.ts';
+import { createApp } from '../src/handler.ts';
 
 function fixedStore(): GameStore {
   let n = 0;

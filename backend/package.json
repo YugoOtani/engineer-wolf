@@ -8,7 +8,7 @@
     "dev": "node --watch src/main.ts",
     "start": "node src/main.ts",
     "typecheck": "tsc -p .",
-    "test": "node --test \"src/**/*.test.ts\""
+    "test": "node --test \"test/**/*.test.ts\""
   },
   "engines": {
     "node": ">=22.18"
