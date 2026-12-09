@@ -2,24 +2,25 @@
 // 起動と静的ファイルの配信は server.ts で行う。
 // フロントは AppType から型付きのクライアント（hc）を作るので、リクエストとレスポンスの型はここから決まる。
 
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { validator } from 'hono/validator';
 
 import type { ErrorResponse } from '../../shared/api.ts';
 import { createGame } from './game/game.ts';
 
+// POST /games の本文を検証する。value の型がそのまま hc 側のリクエストの型になる
+function validateCreateGame(value: { name?: unknown }, c: Context) {
+  if (typeof value.name !== 'string' || value.name === '') {
+    return c.json({ error: '名前を入力してください' } satisfies ErrorResponse, 400);
+  }
+  return { name: value.name };
+}
+
 export const app = new Hono()
   .basePath('/api')
-  .post(
-    '/games',
-    validator('json', (value: { name?: unknown }, c) => {
-      if (typeof value.name !== 'string' || value.name === '') {
-        return c.json({ error: '名前を入力してください' } satisfies ErrorResponse, 400);
-      }
-      return { name: value.name };
-    }),
-    (c) => c.json(createGame(c.req.valid('json').name), 200),
+  .post('/games', validator('json', validateCreateGame), (c) =>
+    c.json(createGame(c.req.valid('json').name), 200),
   );
 
 // /api/ の下で、どのルートにも当たらなかったもの。
