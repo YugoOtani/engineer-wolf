@@ -23,8 +23,8 @@ npm run dev -w frontend   # http://localhost:5173 ← こちらを開く
 ## コードの読み方
 
 ```
-backend/src/app.ts       API のルート定義（Hono）。実行環境に依存するものは置かない
-backend/src/server.ts    Node.js で起動する入口。API と frontend/dist/ を配信する
+backend/src/handler.ts       API のルート定義（Hono）。実行環境に依存するものは置かない
+backend/src/main.ts    Node.js で起動する入口。API と frontend/dist/ を配信する
 backend/src/game/game.ts ゲームの本体（Game クラス）。HTTP のことは知らない
 backend/src/game/store.ts ゲームをメモリ上に持つ（サーバー1台が前提）
 backend/src/game/ids.ts  ゲームID、プレイヤーID、トークンの作り方（テストでは差し替える）

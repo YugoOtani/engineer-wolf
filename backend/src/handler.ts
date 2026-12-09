@@ -1,5 +1,5 @@
 // API のルート定義。実行環境（Node.js、Bun、Workers など）に依存するものは置かないこと
-// 起動と静的ファイルの配信は server.ts で行う。
+// 起動と静的ファイルの配信は main.ts で行う。
 // フロントは AppType から型付きのクライアント（hc）を作るので、リクエストとレスポンスの型はここから決まる。
 
 import { Hono, type Context } from 'hono';
@@ -28,7 +28,7 @@ export const app = new Hono()
   });
 
 // /api/ の下で、どのルートにも当たらなかったもの。
-// notFound() は、この app を server.ts で別の app に組み込むと使われないので、全部を受けるルートで返す
+// notFound() は、この app を main.ts で別の app に組み込むと使われないので、全部を受けるルートで返す
 app.all('*', (c) => c.json({ error: 'Not Found' } satisfies ErrorResponse, 404));
 
 app.onError((error, c) => {

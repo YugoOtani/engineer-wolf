@@ -23,8 +23,8 @@
 ## 構成
 
 - **backend**: Hono。Node.js が `.ts` を直接実行する（ビルドしない。Node.js 22.18 以上）。
-  - `backend/src/app.ts` は API のルート定義だけ。**実行環境（Node.js、Bun、Workers など）に依存するコードは置かない。**
-  - `backend/src/server.ts` は Node.js で起動する入口。起動と静的ファイルの配信はここに置く。
+  - `backend/src/handler.ts` は API のルート定義だけ。**実行環境（Node.js、Bun、Workers など）に依存するコードは置かない。**
+  - `backend/src/main.ts` は Node.js で起動する入口。起動と静的ファイルの配信はここに置く。
   - `backend/src/game/` にゲームのルールと状態を置く。HTTP のことは知らない。
   - バックエンドをフロントエンドと分けてデプロイできるようにする
 - **frontend**: React と Vite。API は `hc`（`frontend/src/api.ts`）で呼ぶ。`fetch` を直接書かない。
