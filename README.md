@@ -4,7 +4,7 @@
 
 ## 動かし方
 
-Node.js 22.18 以上が必要です（`.ts` をビルドせずに直接実行するため）。
+Node.js 22.18 以上が必要です（backend の `.ts` をビルドせずに直接実行するため）。
 
 ```bash
 npm install
@@ -12,16 +12,27 @@ npm start        # frontend をビルドしてから backend を起動 → http:
 npm run typecheck
 ```
 
+開発中は2つのターミナルで起動します。画面は保存するとすぐ反映され、`/api` は Vite が backend へ中継します。
+
+```bash
+npm run dev -w backend    # http://localhost:3000（ファイルを保存すると再起動）
+npm run dev -w frontend   # http://localhost:5173 ← こちらを開く
+```
+
 ## コードの読み方
 
 ```
-shared/api.ts            API のリクエスト・レスポンスの型（frontend と backend で共有）
 backend/src/app.ts       API のルート定義（Hono）。実行環境に依存するものは置かない
-backend/src/server.ts    Node.js で起動する入口。API と frontend/public/ の静的ファイルを配信する
+backend/src/server.ts    Node.js で起動する入口。API と frontend/dist/ を配信する
 backend/src/game/game.ts ゲームの本体（今は仮）
-frontend/src/main.ts     API を呼んで結果を表示する
-frontend/public/         index.html。ビルド結果は public/build/ に出る
+frontend/src/api.ts      API のクライアント（hc）。型は app.ts の AppType から決まる
+frontend/src/App.tsx     画面（React）
+frontend/vite.config.ts  開発サーバーの設定（/api を backend へ中継）
+shared/api.ts            frontend と backend で共有する型
 ```
+
+API のリクエストとレスポンスの型は `app.ts` に書いたルートから決まり、frontend で `api.games.$post(...)` と呼ぶと型が付きます。
+エラーのレスポンスも型に乗せるには、`c.json(..., 400)` のようにステータスを数値で書きます（省略すると `res.ok` で型が絞り込めない）。
 
 ## API
 

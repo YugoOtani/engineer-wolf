@@ -5,6 +5,7 @@
   "description": "エンジニア人狼のサーバー（REST と SSE）",
   "type": "module",
   "scripts": {
+    "dev": "node --watch src/server.ts",
     "start": "node src/server.ts",
     "typecheck": "tsc -p ."
   },

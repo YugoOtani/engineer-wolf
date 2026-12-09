@@ -1,23 +1,36 @@
 // API のルート定義。実行環境（Node.js、Bun、Workers など）に依存するものは置かないこと
 // 起動と静的ファイルの配信は server.ts で行う。
+// フロントは AppType から型付きのクライアント（hc）を作るので、リクエストとレスポンスの型はここから決まる。
 
 import { Hono } from 'hono';
+import { HTTPException } from 'hono/http-exception';
+import { validator } from 'hono/validator';
 
-import type { CreateGameRequest, CreateGameResponse, ErrorResponse } from '../../shared/api.ts';
+import type { ErrorResponse } from '../../shared/api.ts';
 import { createGame } from './game/game.ts';
 
 export const app = new Hono()
   .basePath('/api')
-  .post('/games', async (c) => {
-    const body = await c.req.json<Partial<CreateGameRequest>>();
-    return c.json<CreateGameResponse>(createGame(String(body.name ?? '')));
-  });
+  .post(
+    '/games',
+    validator('json', (value: { name?: unknown }, c) => {
+      if (typeof value.name !== 'string' || value.name === '') {
+        return c.json({ error: '名前を入力してください' } satisfies ErrorResponse, 400);
+      }
+      return { name: value.name };
+    }),
+    (c) => c.json(createGame(c.req.valid('json').name), 200),
+  );
 
 // /api/ の下で、どのルートにも当たらなかったもの。
 // notFound() は、この app を server.ts で別の app に組み込むと使われないので、全部を受けるルートで返す
 app.all('*', (c) => c.json<ErrorResponse>({ error: 'Not Found' }, 404));
 
 app.onError((error, c) => {
+  if (error instanceof HTTPException) {
+    // JSON が壊れているときなど、Hono が投げる 4xx
+    return c.json<ErrorResponse>({ error: error.message }, error.status);
+  }
   console.error(error);
   return c.json<ErrorResponse>({ error: 'サーバーでエラーが起きました' }, 500);
 });
