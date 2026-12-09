@@ -9,8 +9,8 @@ import { loadSession, saveSession, type Session } from './session.ts';
 export function App() {
   const [session, setSession] = useState<Session | null>(loadSession);
 
-  // ゲームに入るとき（作成・参加）と抜けるときに呼ぶ。
-  // state と sessionStorage を必ず一緒に書き換え、リロード後も同じ画面に戻れるようにする。
+  // ゲームに入るとき（作成・参加・戻る）と抜けるときに呼ぶ。
+  // state と保存先（session.ts）を必ず一緒に書き換え、リロード後も同じ画面に戻れるようにする。
   // null を渡すと抜けたことになり、入口の画面に戻る
   function changeSession(next: Session | null) {
     saveSession(next);

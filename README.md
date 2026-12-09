@@ -41,10 +41,10 @@ backend/src/types/ids.ts           ID の作り方の型（テストでは固定
 backend/src/types/random.ts        乱数の型（本物は Math.random。テストでは固定の値を返すものに差し替える）
 backend/test/                      テスト（node:test）。src/ と同じ構成。API のテストは HTTP サーバーなしで app.request() で呼ぶ
 frontend/src/api.ts                API のクライアント（hc）と、認証ヘッダーを作る authHeaders。型は handler/main.ts の AppType から決まる
-frontend/src/session.ts            参加中のゲームの情報（Session）の保存と読み出し（sessionStorage）
+frontend/src/session.ts            参加中のゲームの情報（Session）の保存と読み出し。タブごとの分（sessionStorage）と、最後に入ったゲーム（localStorage）
 frontend/src/sse.ts                SSE の本文を読む（readEvents）。ヘッダーで本人を確かめるため EventSource は使わない
 frontend/src/App.tsx               画面の切り替えだけ
-frontend/src/screens/<画面>/       画面と、その画面だけで使う部品（entrance/: 作成・参加、game/: 参加中のゲームの状態を取って画面を切り替える、lobby/: 開始前の待合室、development/: 開発フェーズ）
+frontend/src/screens/<画面>/       画面と、その画面だけで使う部品（entrance/: 作成・参加・最後に入ったゲームに戻る、game/: 参加中のゲームの状態を取って画面を切り替える、lobby/: 開始前の待合室、development/: 開発フェーズ）
 frontend/src/components/           ゲームや API を知らない汎用の部品（TextField、ErrorMessage、Loading）
 frontend/vite.config.ts            開発サーバーの設定（/api を backend へ中継）
 shared/api.ts                      frontend と backend で共有する型
@@ -72,6 +72,13 @@ API の応答にはすべて `Cache-Control: no-store` を付け、画面から�
 
 本人の確認が要る API には、ヘッダー `X-Player-Id` と `X-Player-Token` を付けます（GET でも同じ形で送れるように、本文ではなくヘッダーにしています）。
 エラーは `{ error }` で、ゲームがない 404、本人を確かめられない 401、ルール上できない操作は 400 です。
+
+## 参加中のゲームに戻る
+
+- 同じタブでリロードすると、そのまま同じゲームに戻ります（sessionStorage）。
+- タブを閉じたとき、スマホでタブが破棄されたとき、「最初の画面に戻る」を押したときは、最初の画面に「ゲーム XXXXXX に戻る」ボタンが出ます（localStorage に最後に入ったゲームを残しています）。自動では入らないので、同じブラウザの別タブで別のプレイヤーとして参加して試せます。
+- サーバーを再起動するとゲームは消えます（メモリに持っているため）。`npm run dev -w backend` は backend のファイルを保存すると再起動するので、遊んでいる途中で保存すると戻れなくなります。
+- 同じブラウザで試すときは、タブを5つまでにしてください。HTTP/1.1 ではブラウザが同じサーバーに同時に張る接続が6本までで、タブごとに SSE が1本ずつ占めるため、6つ目のタブの通信が止まります（スマホなど別々の端末なら関係ありません）。
 
 ## 仮に決めたこと（RULE.md §13）
 
