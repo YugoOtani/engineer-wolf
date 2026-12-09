@@ -35,6 +35,7 @@
   - コンポーネントは UI の要素ごとに1ファイルにする。画面とその画面だけで使う部品は `screens/<画面>/`（例: `screens/lobby/Lobby.tsx`、`StartGameButton.tsx`）、ゲームや API を知らない汎用の部品は `components/` に置く。
   - API を呼ぶ部品は、エラーの状態もその部品で持ち、`ErrorMessage` でその部品の中に出す。
 - **shared/api.ts**: frontend と backend で共有する型だけを置く（実行されるコードは置かない）。各 API のリクエストとレスポンスの型は、`hc` が `AppType` から決めるのでここには書かない。
+- https://claude.ai/artifact/XzEfqGP6FSnwUE8F7PEH1L : UI案
 
 ## API の書き方
 
