@@ -16,7 +16,8 @@ npm run typecheck
 
 ```
 shared/api.ts            API のリクエスト・レスポンスの型（frontend と backend で共有）
-backend/src/server.ts    HTTP サーバー。API と frontend/public/ の静的ファイルを配信する
+backend/src/app.ts       API のルート定義（Hono）。実行環境に依存するものは置かない
+backend/src/server.ts    Node.js で起動する入口。API と frontend/public/ の静的ファイルを配信する
 backend/src/game/game.ts ゲームの本体（今は仮）
 frontend/src/main.ts     API を呼んで結果を表示する
 frontend/public/         index.html。ビルド結果は public/build/ に出る
