@@ -1,4 +1,4 @@
-// ゲームを始めるボタン（ホストだけに出す）。始めたらボタンの代わりにそのことを出す
+// ゲームを始めるボタン（ホストだけに出す）。始めたら onStarted を呼び、状態を取り直してもらう
 
 import { useState } from 'react';
 
@@ -6,8 +6,7 @@ import { api, authHeaders } from '../../api.ts';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import type { Session } from '../../session.ts';
 
-export function StartGameButton({ session }: { session: Session }) {
-  const [started, setStarted] = useState(false);
+export function StartGameButton({ session, onStarted }: { session: Session; onStarted: () => void }) {
   const [error, setError] = useState<string | null>(null);
 
   async function startGame() {
@@ -20,11 +19,9 @@ export function StartGameButton({ session }: { session: Session }) {
       return;
     }
     setError(null);
-    setStarted(true);
+    onStarted();
   }
 
-  // 開始したことや自分の役職は、段階3の GET /shared と GET /private で全員に表示する
-  if (started) return <p>ゲームを始めました</p>;
   return (
     <>
       <button type="button" onClick={startGame}>

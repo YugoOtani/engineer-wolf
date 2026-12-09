@@ -4,7 +4,7 @@ import { describe, it } from 'node:test';
 import { Game, type Player } from '../../src/game/game.ts';
 
 function player(n: number): Player {
-  return { id: `player-${n}`, name: `プレイヤー${n}`, token: `token-${n}` };
+  return { id: `player-${n}`, name: `プレイヤー${n}`, token: `token-${n}`, notices: [] };
 }
 
 /** ホストと、ほかに (count - 1) 人が参加したゲーム。乱数は 0 に固定する */

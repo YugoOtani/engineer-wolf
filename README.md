@@ -29,6 +29,7 @@ backend/src/handler/common.ts      リソースをまたいで使うもの（認
 backend/src/main.ts                Node.js で起動する入口。API と frontend/dist/ を配信する
 backend/src/game/game.ts           ゲームの本体（Game クラス）。参加・本人の確認・開始。HTTP のことは知らない
 backend/src/game/roles.ts          役職と、その割り当て（§4）
+backend/src/game/view.ts           何を誰に見せるか（§10）。共有データ（全員に同じ）と個人データ（本人だけ）を作る。レスポンスに出す状態は必ずここを通す
 backend/src/game/ids.ts            ゲームID、プレイヤーID、トークンの本物の作り方
 backend/src/repository/store.ts    ゲームの保存と取り出しだけ。今はメモリ上に持つ（サーバー1台が前提）
 backend/src/service/game-service.ts  操作の手順（ID を作る、store から取り出す、ルールを当てはめる、保存する）
@@ -41,8 +42,8 @@ backend/test/                      テスト（node:test）。src/ と同じ構�
 frontend/src/api.ts                API のクライアント（hc）と、認証ヘッダーを作る authHeaders。型は handler/main.ts の AppType から決まる
 frontend/src/session.ts            参加中のゲームの情報（Session）の保存と読み出し（sessionStorage）
 frontend/src/App.tsx               画面の切り替えだけ
-frontend/src/screens/<画面>/       画面と、その画面だけで使う部品（entrance/: 作成・参加、lobby/: 開始前の待合室）
-frontend/src/components/           ゲームや API を知らない汎用の部品（TextField、ErrorMessage）
+frontend/src/screens/<画面>/       画面と、その画面だけで使う部品（entrance/: 作成・参加、game/: 参加中のゲームの状態を取って画面を切り替える、lobby/: 開始前の待合室、development/: 開発フェーズ）
+frontend/src/components/           ゲームや API を知らない汎用の部品（TextField、ErrorMessage、Loading）
 frontend/vite.config.ts            開発サーバーの設定（/api を backend へ中継）
 shared/api.ts                      frontend と backend で共有する型
 ```
@@ -57,6 +58,8 @@ API のリクエストとレスポンスの型は `handler/` に書いたルー�
 | POST | `/api/games` | ゲームを作る `{ name }` → `{ gameId, playerId, token }`。作った人がホストになる |
 | POST | `/api/games/:gameId/players` | ゲームに参加する `{ name }` → `{ gameId, playerId, token }`。開始前だけ。同じ名前は不可 |
 | POST | `/api/games/:gameId/start` | ゲームを始める（ホストだけ）→ 204。役職を割り当てて開発フェーズに入る |
+| GET | `/api/games/:gameId/shared` | 全員に同じ内容の状態（参加者だけ）→ `{ gameId, phase, hostId, players: [{ id, name }] }` |
+| GET | `/api/games/:gameId/private` | 本人だけに見せる状態 → `{ role, notices: [{ message }] }`。`role` は始まる前は `null` |
 
 本人の確認が要る API には、ヘッダー `X-Player-Id` と `X-Player-Token` を付けます（GET でも同じ形で送れるように、本文ではなくヘッダーにしています）。
 エラーは `{ error }` で、ゲームがない 404、本人を確かめられない 401、ルール上できない操作は 400 です。

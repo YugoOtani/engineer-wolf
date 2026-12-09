@@ -1,5 +1,6 @@
 // /api/games の下のルート。ハンドラはパスのすぐ後ろに書く（Hono の Best Practices）。
-// hc で型を付けるため、ルートはメソッドをつなげて書く（.post(...).post(...)）。
+// hc で型を付けるため、ルートはメソッドをつなげて書く（.post(...).get(...)）。
+// レスポンスに出すゲームの状態は service が game/view.ts を通して作る。ここで加工しないこと。
 // ハンドラが大きくなったら、games/ フォルダに分けてハンドラを別ファイルに出す。
 
 import { Hono, type Context } from 'hono';
@@ -37,8 +38,22 @@ export function gamesRoutes(service: GameService) {
         const headers = c.req.valid('header');
         const result = service.startGame(c.req.param('gameId'), headers[PLAYER_ID_HEADER], headers[TOKEN_HEADER]);
         if (!result.ok) return errorResponse(c, result.error);
-        // 役職は返さない。本人の役職は段階3の GET /private で取る
+        // 役職は返さない。本人の役職は GET /private で取る
         return c.body(null, 204);
+      })
+      // 全員に同じ内容の状態（参加者だけが見られる）
+      .get('/:gameId/shared', validator('header', validateAuthHeaders), (c) => {
+        const headers = c.req.valid('header');
+        const result = service.getShared(c.req.param('gameId'), headers[PLAYER_ID_HEADER], headers[TOKEN_HEADER]);
+        if (!result.ok) return errorResponse(c, result.error);
+        return c.json(result.value, 200);
+      })
+      // 本人だけに見せる状態
+      .get('/:gameId/private', validator('header', validateAuthHeaders), (c) => {
+        const headers = c.req.valid('header');
+        const result = service.getPrivate(c.req.param('gameId'), headers[PLAYER_ID_HEADER], headers[TOKEN_HEADER]);
+        if (!result.ok) return errorResponse(c, result.error);
+        return c.json(result.value, 200);
       })
   );
 }

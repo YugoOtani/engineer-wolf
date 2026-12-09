@@ -3,6 +3,7 @@
 
 import { Game, type Player } from '../game/game.ts';
 import { randomIds } from '../game/ids.ts';
+import { privateView, sharedView, type PrivateView, type SharedView } from '../game/view.ts';
 import type { GameStore } from '../repository/store.ts';
 import type { Credentials } from '../types/credentials.ts';
 import type { IdGenerator } from '../types/ids.ts';
@@ -62,20 +63,42 @@ export class GameService {
 
   /** ゲームを始める（ホストだけ） */
   startGame(gameId: string, playerId: string, token: string): ServiceResult<void> {
-    const game = this.#store.get(gameId);
-    if (game === undefined) return err(GAME_NOT_FOUND);
+    const found = this.#authenticate(gameId, playerId, token);
+    if (!found.ok) return found;
+    const { game, me } = found.value;
 
-    const me = game.authenticate(playerId, token);
-    if (!me.ok) return err({ kind: 'UNAUTHORIZED', message: me.error });
-
-    const result = game.start(me.value.id);
+    const result = game.start(me.id);
     if (!result.ok) return err({ kind: 'REJECTED', message: result.error });
     this.#store.save(game);
     return result;
   }
 
+  /** 全員に同じ内容の状態。参加者だけが見られる */
+  getShared(gameId: string, playerId: string, token: string): ServiceResult<SharedView> {
+    const found = this.#authenticate(gameId, playerId, token);
+    if (!found.ok) return found;
+    return ok(sharedView(found.value.game));
+  }
+
+  /** 本人だけに見せる状態 */
+  getPrivate(gameId: string, playerId: string, token: string): ServiceResult<PrivateView> {
+    const found = this.#authenticate(gameId, playerId, token);
+    if (!found.ok) return found;
+    return ok(privateView(found.value.game, found.value.me));
+  }
+
+  // ゲームを取り出し、playerId と token の組が本人のものか確かめる
+  #authenticate(gameId: string, playerId: string, token: string): ServiceResult<{ game: Game; me: Player }> {
+    const game = this.#store.get(gameId);
+    if (game === undefined) return err(GAME_NOT_FOUND);
+
+    const me = game.authenticate(playerId, token);
+    if (!me.ok) return err({ kind: 'UNAUTHORIZED', message: me.error });
+    return ok({ game, me: me.value });
+  }
+
   #newPlayer(name: string): Player {
-    return { id: this.#ids.playerId(), name, token: this.#ids.token() };
+    return { id: this.#ids.playerId(), name, token: this.#ids.token(), notices: [] };
   }
 
   // 使用中のIDと重なったら作り直す。100回続けて重なったら諦めて undefined を返す

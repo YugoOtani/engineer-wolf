@@ -23,7 +23,7 @@ export function JoinGameForm({ name, onEnter }: Props) {
       setError((await res.json()).error);
       return;
     }
-    onEnter({ ...(await res.json()), isHost: false });
+    onEnter(await res.json());
   }
 
   return (

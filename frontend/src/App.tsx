@@ -3,7 +3,7 @@
 import { useState } from 'react';
 
 import { Entrance } from './screens/entrance/Entrance.tsx';
-import { Lobby } from './screens/lobby/Lobby.tsx';
+import { InGame } from './screens/game/InGame.tsx';
 import { loadSession, saveSession, type Session } from './session.ts';
 
 export function App() {
@@ -18,5 +18,5 @@ export function App() {
   }
 
   if (session === null) return <Entrance onEnter={changeSession} />;
-  return <Lobby session={session} onLeave={() => changeSession(null)} />;
+  return <InGame session={session} onLeave={() => changeSession(null)} />;
 }

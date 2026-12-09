@@ -1,5 +1,5 @@
 // ゲームの本体。HTTP のことは知らない。
-// レスポンスに出すときは、この中身をそのまま返さず view.ts（段階3で作る）を通す。token や役職が漏れないようにするため。
+// レスポンスに出すときは、この中身をそのまま返さず view.ts を通す。token や役職が漏れないようにするため。
 
 import type { Credentials } from '../types/credentials.ts';
 import type { Random } from '../types/random.ts';
@@ -13,6 +13,14 @@ import { dealRoles, MIN_PLAYERS, type Role } from './roles.ts';
  */
 export type Phase = 'LOBBY' | 'DEVELOPMENT';
 
+/**
+ * 本人宛ての通知。監視結果（§5.4）、クラッキングを防いだこと（§5.6）、内通者が知る仲間の正体（§5.9）などを入れる。
+ * 骨格の段階ではまだ何も入れない。中身の種類は、その役職を足すときに kind で分けて足す
+ */
+export interface Notice {
+  message: string;
+}
+
 export interface Player {
   id: string;
   name: string;
@@ -20,6 +28,8 @@ export interface Player {
   token: string;
   /** 開始したときに割り当てる。本人以外に見せない（§4） */
   role?: Role;
+  /** 本人宛ての通知。古い順に並べる。本人以外に見せない */
+  notices: Notice[];
 }
 
 export class Game {

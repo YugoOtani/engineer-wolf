@@ -111,3 +111,97 @@ describe('POST /api/games/:gameId/start', () => {
     assert.equal(res.status, 404);
   });
 });
+
+function get(app: ReturnType<typeof fixedApp>, path: string, headers: Record<string, string>) {
+  return app.request(path, { headers });
+}
+
+describe('GET /api/games/:gameId/shared', () => {
+  it('参加者なら、全員に同じ内容の状態が返る', async () => {
+    const app = fixedApp();
+    const [host, guest] = await setupGame(app, 2);
+    const fromHost = await get(app, '/api/games/ABC234/shared', authHeaders(host!));
+    const fromGuest = await get(app, '/api/games/ABC234/shared', authHeaders(guest!));
+
+    assert.equal(fromHost.status, 200);
+    const body = await fromHost.json();
+    assert.deepEqual(body, {
+      gameId: 'ABC234',
+      phase: 'LOBBY',
+      hostId: 'player-1',
+      players: [
+        { id: 'player-1', name: 'P1' },
+        { id: 'player-3', name: 'P2' },
+      ],
+    });
+    assert.deepEqual(await fromGuest.json(), body);
+  });
+
+  it('始まったあとも、token と役職は含まない', async () => {
+    const app = fixedApp();
+    const players = await setupGame(app, 3);
+    await postStart(app, 'ABC234', authHeaders(players[0]!));
+    const text = await (await get(app, '/api/games/ABC234/shared', authHeaders(players[1]!))).text();
+
+    assert.match(text, /"phase":"DEVELOPMENT"/);
+    for (const p of players) assert.ok(!text.includes(p.token));
+    assert.ok(!text.includes('SPY') && !text.includes('ENGINEER'));
+  });
+
+  it('ヘッダーがなければ 401、token が違えば 401', async () => {
+    const app = fixedApp();
+    const [host] = await setupGame(app, 1);
+    assert.equal((await get(app, '/api/games/ABC234/shared', {})).status, 401);
+    assert.equal((await get(app, '/api/games/ABC234/shared', authHeaders({ ...host!, token: 'wrong' }))).status, 401);
+  });
+
+  it('存在しないゲームなら 404', async () => {
+    const app = fixedApp();
+    const [host] = await setupGame(app, 1);
+    assert.equal((await get(app, '/api/games/NOPE99/shared', authHeaders(host!))).status, 404);
+  });
+});
+
+describe('GET /api/games/:gameId/private', () => {
+  it('始まる前は役職がない', async () => {
+    const app = fixedApp();
+    const [host] = await setupGame(app, 1);
+    const res = await get(app, '/api/games/ABC234/private', authHeaders(host!));
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { role: null, notices: [] });
+  });
+
+  // 本人の役職が返ることは test/game/view.test.ts で確かめる。ここでは全員分を合わせて数える
+  it('始まったら役職が返り、3人の役職を合わせると産業スパイは1人', async () => {
+    const app = fixedApp();
+    const players = await setupGame(app, 3);
+    await postStart(app, 'ABC234', authHeaders(players[0]!));
+
+    const roles: string[] = [];
+    for (const me of players) {
+      const view = (await (await get(app, '/api/games/ABC234/private', authHeaders(me))).json()) as { role: string };
+      roles.push(view.role);
+    }
+    assert.deepEqual([...roles].sort(), ['ENGINEER', 'ENGINEER', 'SPY']);
+  });
+
+  it('他人の playerId に自分の token を付けても、他人の個人データは取れず 401', async () => {
+    const app = fixedApp();
+    const [host, guest] = await setupGame(app, 3);
+    await postStart(app, 'ABC234', authHeaders(host!));
+    const res = await get(app, '/api/games/ABC234/private', authHeaders({ ...host!, token: guest!.token }));
+    assert.equal(res.status, 401);
+  });
+
+  it('ヘッダーがなければ 401', async () => {
+    const app = fixedApp();
+    await setupGame(app, 1);
+    assert.equal((await get(app, '/api/games/ABC234/private', {})).status, 401);
+  });
+
+  it('存在しないゲームなら 404', async () => {
+    const app = fixedApp();
+    const [host] = await setupGame(app, 1);
+    assert.equal((await get(app, '/api/games/NOPE99/private', authHeaders(host!))).status, 404);
+  });
+});

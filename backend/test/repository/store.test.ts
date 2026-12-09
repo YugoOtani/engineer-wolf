@@ -5,7 +5,7 @@ import { Game } from '../../src/game/game.ts';
 import { GameStore } from '../../src/repository/store.ts';
 
 function newGame(id: string): Game {
-  return new Game(id, { id: 'player-1', name: 'ホスト', token: 'token-1' }, () => 0);
+  return new Game(id, { id: 'player-1', name: 'ホスト', token: 'token-1', notices: [] }, () => 0);
 }
 
 describe('GameStore', () => {

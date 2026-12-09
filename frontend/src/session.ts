@@ -3,10 +3,8 @@
 
 import type { Credentials } from './api.ts';
 
-export interface Session extends Credentials {
-  /** 自分が作ったゲームか。段階3で GET /shared からホストがわかるようになったら消す */
-  isHost: boolean;
-}
+/** 参加中のゲームの情報。ホストかどうかなどは GET /shared から取るので、ここには持たない */
+export type Session = Credentials;
 
 const SESSION_KEY = 'engineer-wolf:session';
 
