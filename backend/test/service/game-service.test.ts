@@ -201,6 +201,47 @@ describe('§9 Phase 4 カードを出す', () => {
 });
 
 // §10 情報の公開範囲：変化の通知には中身を載せない（購読者には何も渡さない）
+describe('§9 Phase 6 振り返りの準備完了', () => {
+  function retroGame() {
+    const { store, service } = setup(['ABC234']);
+    const host = unwrap(service.createGame('P1'));
+    const others = ['P2', 'P3'].map((name) => unwrap(service.joinGame('ABC234', name)));
+    const players = [host, ...others];
+    unwrap(service.startGame('ABC234', host.playerId, host.token));
+    for (const p of players) {
+      unwrap(service.submitAction('ABC234', p.playerId, p.token, { card: 'IMPLEMENT', area: 'INFRA', injectBug: false }));
+    }
+    return { store, service, players };
+  }
+
+  it('準備完了にすると保存され、購読している人に通知が届く。取り消しも同じ', () => {
+    const { store, service, players } = retroGame();
+    const me = players[0]!;
+    let count = 0;
+    unwrap(service.subscribe('ABC234', me.playerId, me.token, () => count++));
+    count = 0;
+
+    unwrap(service.markReady('ABC234', me.playerId, me.token));
+    assert.equal(store.get('ABC234')?.players[0]?.ready, true);
+    unwrap(service.cancelReady('ABC234', me.playerId, me.token));
+    assert.equal(store.get('ABC234')?.players[0]?.ready, false);
+    assert.equal(count, 2);
+  });
+
+  it('振り返りでないときは REJECTED', () => {
+    const { service } = setup(['ABC234']);
+    const host = unwrap(service.createGame('P1'));
+    const result = service.markReady('ABC234', host.playerId, host.token);
+    assert.deepEqual(result, { ok: false, error: { kind: 'REJECTED', message: 'いまは振り返りの時間ではありません' } });
+  });
+
+  it('token が合わなければ UNAUTHORIZED', () => {
+    const { service, players } = retroGame();
+    const result = service.markReady('ABC234', players[0]!.playerId, 'wrong');
+    assert.equal(result.ok ? undefined : result.error.kind, 'UNAUTHORIZED');
+  });
+});
+
 describe('§10 ゲームの変化の通知', () => {
   /** ホストがゲームを作った直後の service と、その changes */
   function setupWithHost() {

@@ -247,12 +247,23 @@ function controlledGame() {
   return { game, setRandom: (v: number) => (value = v) };
 }
 
-/** 全員が、参加した順に areas[i] へ通常実装を出す。injectBug はスパイ（player-3）の分 */
-function playSprint(game: Game, areas: [Area, Area, Area], injectBug = false) {
+/** 全員が、参加した順に areas[i] へ通常実装を出す（CI/CD まで進み、レトロスペクティブに入る）。injectBug はスパイ（player-3）の分 */
+function submitAll(game: Game, areas: [Area, Area, Area], injectBug = false) {
   game.players.forEach((p, i) => {
     const result = game.submit(p.id, { card: 'IMPLEMENT', area: areas[i]!, injectBug: p.role === 'SPY' && injectBug });
     assert.ok(result.ok, result.ok ? '' : result.error);
   });
+}
+
+/** 全員が準備完了にする（レトロスペクティブを終え、スプリントを終える） */
+function readyAll(game: Game) {
+  for (const p of game.players) assert.ok(game.markReady(p.id).ok);
+}
+
+/** 1スプリントを最後まで進める。全員がカードを出し、振り返りを終える */
+function playSprint(game: Game, areas: [Area, Area, Area], injectBug = false) {
+  submitAll(game, areas, injectBug);
+  readyAll(game);
 }
 
 describe('§9 Phase 5 CI/CD', () => {
@@ -312,7 +323,7 @@ describe('§9 Phase 5 CI/CD', () => {
   it('乱数でバグが発生すると、その領域のバグが増え、コミットに記録される', () => {
     const { game, setRandom } = controlledGame();
     setRandom(0);
-    playSprint(game, ['FRONTEND', 'BACKEND', 'BACKEND']);
+    submitAll(game, ['FRONTEND', 'BACKEND', 'BACKEND']);
     assert.deepEqual(
       game.areas.map((a) => a.bugs),
       [1, 2, 0],
@@ -323,7 +334,7 @@ describe('§9 Phase 5 CI/CD', () => {
   it('産業スパイが意図的にバグを入れると、そのコミットにバグと意図的であることが記録される（§5.7）', () => {
     const { game, setRandom } = controlledGame();
     setRandom(0.99);
-    playSprint(game, ['FRONTEND', 'BACKEND', 'INFRA'], true);
+    submitAll(game, ['FRONTEND', 'BACKEND', 'INFRA'], true);
     assert.deepEqual(
       game.areas.map((a) => a.bugs),
       [0, 0, 1],
@@ -339,15 +350,103 @@ describe('§9 Phase 5 CI/CD', () => {
   });
 });
 
+describe('§9 Phase 6 レトロスペクティブ', () => {
+  function retroGame() {
+    const controlled = controlledGame();
+    controlled.setRandom(0.99);
+    submitAll(controlled.game, ['FRONTEND', 'FRONTEND', 'INFRA']);
+    return controlled.game;
+  }
+
+  it('全員がカードを出すと、CI/CD のあとレトロスペクティブに入る。まだ次のスプリントには進まず、手札も補充しない', () => {
+    const game = retroGame();
+    assert.equal(game.phase, 'RETRO');
+    assert.equal(game.sprint, 1);
+    assert.equal(game.commits.length, 3);
+    assert.ok(game.players.every((p) => p.hand.length === 2 && !p.ready));
+  });
+
+  it('CI/CD を終えた時点の進捗が、スプリントごとに残る', () => {
+    const game = retroGame();
+    readyAll(game);
+    submitAll(game, ['BACKEND', 'BACKEND', 'BACKEND']);
+    assert.deepEqual(game.progress, [
+      {
+        sprint: 1,
+        areas: [
+          { area: 'FRONTEND', done: 2 },
+          { area: 'BACKEND', done: 0 },
+          { area: 'INFRA', done: 1 },
+        ],
+      },
+      {
+        sprint: 2,
+        areas: [
+          { area: 'FRONTEND', done: 2 },
+          { area: 'BACKEND', done: 3 },
+          { area: 'INFRA', done: 1 },
+        ],
+      },
+    ]);
+  });
+
+  it('レトロスペクティブ中はカードを出せない', () => {
+    const game = retroGame();
+    assert.deepEqual(game.submit('player-1', { card: 'IMPLEMENT', area: 'FRONTEND', injectBug: false }), {
+      ok: false,
+      error: 'いまはカードを出せません',
+    });
+  });
+
+  it('準備完了にすると記録され、全員がそろうまでは次に進まない', () => {
+    const game = retroGame();
+    assert.deepEqual(game.markReady('player-1'), { ok: true, value: undefined });
+    assert.ok(game.markReady('player-2').ok);
+    assert.deepEqual(game.players.map((p) => p.ready), [true, true, false]);
+    assert.equal(game.phase, 'RETRO');
+  });
+
+  it('準備完了は何度押してもよい', () => {
+    const game = retroGame();
+    assert.ok(game.markReady('player-1').ok);
+    assert.ok(game.markReady('player-1').ok);
+    assert.equal(game.players[0]!.ready, true);
+    assert.equal(game.phase, 'RETRO');
+  });
+
+  it('準備完了は取り消せる', () => {
+    const game = retroGame();
+    assert.ok(game.markReady('player-1').ok);
+    assert.deepEqual(game.cancelReady('player-1'), { ok: true, value: undefined });
+    assert.equal(game.players[0]!.ready, false);
+    assert.ok(game.markReady('player-2').ok);
+    assert.ok(game.markReady('player-3').ok);
+    assert.equal(game.phase, 'RETRO');
+  });
+
+  it('レトロスペクティブ以外では、準備完了にも取り消しにもできない', () => {
+    const { game } = controlledGame();
+    const error = { ok: false, error: 'いまは振り返りの時間ではありません' };
+    assert.deepEqual(game.markReady('player-1'), error);
+    assert.deepEqual(game.cancelReady('player-1'), error);
+    assert.equal(game.players[0]!.ready, false);
+  });
+
+  it('参加していない人は準備完了にできない', () => {
+    const game = retroGame();
+    assert.deepEqual(game.markReady('player-9'), { ok: false, error: 'このゲームに参加していません' });
+  });
+});
+
 describe('§9 Phase 7 スプリント終了', () => {
-  it('次のスプリントに進み、手札が3枚に戻り、提出が消える', () => {
+  it('全員が準備完了にすると、次のスプリントに進み、手札が3枚に戻り、提出と準備完了が消える', () => {
     const { game, setRandom } = controlledGame();
     setRandom(0.99);
     playSprint(game, ['FRONTEND', 'BACKEND', 'INFRA']);
 
     assert.equal(game.sprint, 2);
     assert.equal(game.phase, 'DEVELOPMENT');
-    assert.ok(game.players.every((p) => p.hand.length === 3 && p.submission === undefined));
+    assert.ok(game.players.every((p) => p.hand.length === 3 && p.submission === undefined && !p.ready));
   });
 
   it('次のスプリントでまたカードを出せ、コミットに新しいスプリント番号が付く', () => {
@@ -385,7 +484,14 @@ describe('§12 リリース判定', () => {
     assert.equal(game.winner, undefined);
   });
 
-  it('最終スプリントが終わると、リリース判定をして終わる。必要工数を消化しバグがなければ自社陣営の勝ち', () => {
+  it('最終スプリントでも、CI/CD のあとはレトロスペクティブに入る', () => {
+    const { game } = beforeLastSprint();
+    submitAll(game, ['FRONTEND', 'BACKEND', 'INFRA']);
+    assert.equal(game.phase, 'RETRO');
+    assert.equal(game.winner, undefined);
+  });
+
+  it('最終スプリントの振り返りを終えると、リリース判定をして終わる。必要工数を消化しバグがなければ自社陣営の勝ち', () => {
     const { game } = beforeLastSprint();
     playSprint(game, ['FRONTEND', 'BACKEND', 'INFRA']);
     assert.equal(game.phase, 'FINISHED');

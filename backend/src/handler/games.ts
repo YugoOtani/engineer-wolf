@@ -85,6 +85,22 @@ export function gamesRoutes(service: GameService) {
         if (!result.ok) return errorResponse(c, result.error);
         return c.body(null, 204);
       })
+      // 振り返りを終えて、次に進む準備ができたことにする（レトロスペクティブ）
+      .post('/:gameId/ready', validator('header', validateAuthHeaders), (c) => {
+        const gameId = c.req.param('gameId');
+        const headers = c.req.valid('header');
+        const result = service.markReady(gameId, headers[PLAYER_ID_HEADER], headers[TOKEN_HEADER]);
+        if (!result.ok) return errorResponse(c, result.error);
+        return c.body(null, 204);
+      })
+      // 準備完了を取り消す（レトロスペクティブ）
+      .delete('/:gameId/ready', validator('header', validateAuthHeaders), (c) => {
+        const gameId = c.req.param('gameId');
+        const headers = c.req.valid('header');
+        const result = service.cancelReady(gameId, headers[PLAYER_ID_HEADER], headers[TOKEN_HEADER]);
+        if (!result.ok) return errorResponse(c, result.error);
+        return c.body(null, 204);
+      })
       // 全員に同じ内容の状態（参加者だけが見られる）
       .get('/:gameId/shared', validator('header', validateAuthHeaders), (c) => {
         const gameId = c.req.param('gameId');

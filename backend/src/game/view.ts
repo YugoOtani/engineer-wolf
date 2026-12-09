@@ -11,7 +11,7 @@
 import type { Area } from './areas.ts';
 import type { Action, CardKind } from './cards.ts';
 import type { Commit } from './cicd.ts';
-import { SPRINT_COUNT, type Game, type Phase, type Player } from './game.ts';
+import { SPRINT_COUNT, type Game, type Phase, type Player, type SprintProgress } from './game.ts';
 import { teamOf, type Role, type Team } from './roles.ts';
 
 export interface SharedPlayerView {
@@ -23,6 +23,8 @@ export interface SharedPlayerView {
   canMerge: boolean;
   /** このスプリントのカードを出したか。何を出したかは、全員の行動が確定するまで見せない（§9 Phase 4） */
   submitted: boolean;
+  /** レトロスペクティブ（§9 Phase 6）で、次に進む準備ができたか */
+  ready: boolean;
 }
 
 /** 開発領域の進捗と必要工数（§10 全員に公開）。残存バグ数は出さない */
@@ -30,6 +32,12 @@ export interface SharedAreaView {
   area: Area;
   required: number;
   done: number;
+}
+
+/** スプリントの CI/CD を終えた時点の、開発領域ごとの進捗（§10 開発進捗は全員に公開）。残存バグ数は出さない */
+export interface SprintProgressView {
+  sprint: number;
+  areas: { area: Area; done: number }[];
 }
 
 /**
@@ -69,6 +77,8 @@ export interface SharedView {
   areas: SharedAreaView[];
   /** コミット履歴。すべての開発領域の分を古い順に並べる */
   commits: SharedCommitView[];
+  /** スプリントごとの、CI/CD を終えた時点の進捗。古い順。前のスプリントと比べると、そのスプリントで進んだ分が分かる */
+  progress: SprintProgressView[];
   /** リリース判定の結果。終わるまでは null */
   result: ResultView | null;
 }
@@ -100,10 +110,12 @@ export function sharedView(game: Game, connected: ReadonlySet<string>): SharedVi
       connected: connected.has(p.id),
       canMerge: p.canMerge,
       submitted: p.submission !== undefined,
+      ready: p.ready,
     })),
     // 残存バグ数は出さない（§3、§10）
     areas: game.areas.map((a) => ({ area: a.area, required: a.required, done: a.done })),
     commits: game.commits.map(commitView),
+    progress: game.progress.map(progressView),
     // 終わったあとにだけ、役職・残存バグ数・バグの発生履歴を公開する（§12）
     result: game.phase === 'FINISHED' ? resultView(game) : null,
   };
@@ -112,6 +124,10 @@ export function sharedView(game: Game, connected: ReadonlySet<string>): SharedVi
 // バグが入ったか・意図的かは出さない
 function commitView(commit: Commit): SharedCommitView {
   return { id: commit.id, sprint: commit.sprint, playerId: commit.playerId, card: commit.card, area: commit.area };
+}
+
+function progressView(progress: SprintProgress): SprintProgressView {
+  return { sprint: progress.sprint, areas: progress.areas.map((a) => ({ area: a.area, done: a.done })) };
 }
 
 function roleView(id: string, role: Role): ResultView['players'][number] {

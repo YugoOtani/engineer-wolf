@@ -27,7 +27,7 @@ backend/src/handler/main.ts        API の入口（Hono）。リソースごと�
 backend/src/handler/games.ts       /api/games の下のルートとハンドラ、本文の検証
 backend/src/handler/common.ts      リソースをまたいで使うもの（認証ヘッダーの検証、エラー応答、キャッシュさせないミドルウェア）
 backend/src/main.ts                Node.js で起動する入口。API と frontend/dist/ を配信する
-backend/src/game/game.ts           ゲームの本体（Game クラス）。参加・本人の確認・開始（ゲームの準備）・カードの提出・スプリントの進行。HTTP のことは知らない
+backend/src/game/game.ts           ゲームの本体（Game クラス）。参加・本人の確認・開始（ゲームの準備）・カードの提出・振り返りの準備完了・スプリントの進行。HTTP のことは知らない
 backend/src/game/roles.ts          役職と、その割り当て（§4）
 backend/src/game/areas.ts          開発領域と必要工数（§3）
 backend/src/game/cards.ts          アクションカード、手札の枚数、カードの抽選（§7）、提出した行動（選んだ行動と実行される行動）
@@ -49,7 +49,7 @@ frontend/src/api.ts                API のクライアント（hc）と、認証
 frontend/src/session.ts            参加中のゲームの情報（Session）の保存と読み出し。タブごとの分（sessionStorage）と、最後に入ったゲーム（localStorage）
 frontend/src/sse.ts                SSE の本文を読む（readEvents）。ヘッダーで本人を確かめるため EventSource は使わない
 frontend/src/App.tsx               画面の切り替えだけ
-frontend/src/screens/<画面>/       画面と、その画面だけで使う部品（entrance/: 作成・参加・最後に入ったゲームに戻る、game/: 参加中のゲームの状態を取って画面を切り替える、lobby/: 開始前の待合室と抜けるボタン、development/: 開発フェーズの進捗・カードの提出・コミット履歴、result/: リリース判定の結果と、終わったあとに公開する役職とバグの履歴）
+frontend/src/screens/<画面>/       画面と、その画面だけで使う部品（entrance/: 作成・参加・最後に入ったゲームに戻る、game/: 参加中のゲームの状態を取って画面を切り替える・どのフェーズでも出す自分の役職と通知、lobby/: 開始前の待合室と抜けるボタン、development/: 開発フェーズの進捗・カードの提出・コミット履歴、retro/: スプリントの結果（進んだ分とこのスプリントのコミット）と準備完了、result/: リリース判定の結果と、終わったあとに公開する役職とバグの履歴）
 frontend/src/labels.ts             役職・陣営・開発領域・カードの画面上の名前
 frontend/src/components/           ゲームや API を知らない汎用の部品（TextField、ErrorMessage、Loading）
 frontend/vite.config.ts            開発サーバーの設定（/api を backend へ中継）
@@ -67,8 +67,10 @@ API のリクエストとレスポンスの型は `handler/` に書いたルー�
 | POST | `/api/games/:gameId/players` | ゲームに参加する `{ name }` → `{ gameId, playerId, token }`。開始前だけ。同じ名前は不可 |
 | DELETE | `/api/games/:gameId/players/me` | ゲームから抜ける → 204。開始前だけ。最後の1人が抜けるとゲームを消す |
 | POST | `/api/games/:gameId/start` | ゲームを始める（ホストだけ）→ 204。必要工数を決め、役職・手札3枚・マージ権限を配って、第1スプリントの開発フェーズに入る |
-| POST | `/api/games/:gameId/actions` | 手札からカードを1枚出す `{ card, area, injectBug }` → 204。開発フェーズに1スプリント1回だけ。`injectBug: true` は産業スパイだけ。全員が出すと CI/CD を処理して次のスプリントに進む。最終スプリントのあとはリリース判定をして `phase` が `FINISHED` になる |
-| GET | `/api/games/:gameId/shared` | 全員に同じ内容の状態（参加者だけ）→ `{ gameId, phase, hostId, sprint, sprintCount, players: [{ id, name, connected, canMerge, submitted }], areas: [{ area, required, done }], commits: [{ id, sprint, playerId, card, area }], result }`。`connected` は、いま `/events` につないでいるか。`submitted` はこのスプリントのカードを出したか（何を出したかは出さない）。残存バグ数と、コミットでバグが入ったかは出さない。`result` は終わるまで `null` で、終わると `{ winner, players: [{ id, role, team }], areas: [{ area, bugs }], bugs: [{ commitId, intentional }] }`（勝った陣営、全員の役職、残存バグ数、バグの発生履歴） |
+| POST | `/api/games/:gameId/actions` | 手札からカードを1枚出す `{ card, area, injectBug }` → 204。開発フェーズに1スプリント1回だけ。`injectBug: true` は産業スパイだけ。全員が出すと CI/CD を処理して、`phase` が `RETRO`（振り返り）になる |
+| POST | `/api/games/:gameId/ready` | 振り返りを終えて準備完了にする → 204。振り返りのあいだだけ。全員がそろうと手札を補充して次のスプリントの開発フェーズに進む。最終スプリントならリリース判定をして `phase` が `FINISHED` になる |
+| DELETE | `/api/games/:gameId/ready` | 準備完了を取り消す → 204。振り返りのあいだだけ |
+| GET | `/api/games/:gameId/shared` | 全員に同じ内容の状態（参加者だけ）→ `{ gameId, phase, hostId, sprint, sprintCount, players: [{ id, name, connected, canMerge, submitted, ready }], areas: [{ area, required, done }], commits: [{ id, sprint, playerId, card, area }], progress: [{ sprint, areas: [{ area, done }] }], result }`。`connected` は、いま `/events` につないでいるか。`submitted` はこのスプリントのカードを出したか（何を出したかは出さない）。`ready` は振り返りで準備完了にしたか。`progress` はスプリントごとの CI/CD を終えた時点の進捗（前のスプリントと比べると、そのスプリントで進んだ分が分かる）。残存バグ数と、コミットでバグが入ったかは出さない。`result` は終わるまで `null` で、終わると `{ winner, players: [{ id, role, team }], areas: [{ area, bugs }], bugs: [{ commitId, intentional }] }`（勝った陣営、全員の役職、残存バグ数、バグの発生履歴） |
 | GET | `/api/games/:gameId/private` | 本人だけに見せる状態 → `{ role, notices: [{ message }], hand, submission }`。`role` は始まる前は `null`。`submission` はこのスプリントに自分が選んだ行動（まだなら `null`） |
 | GET | `/api/games/:gameId/events` | 状態が変わったことを SSE で知らせる（参加者だけ）。`event: changed` を送り、中身は載せない。つないだ直後にも1回送る。参加者がつながったとき・切れたときにも送る。25秒ごとにコメント（`: keep-alive`）を送る |
 
@@ -101,6 +103,6 @@ API の応答にはすべて `Cache-Control: no-store` を付け、画面から�
 | 手札交換・パスの可否 | 骨格の段階ではパスできない。全員がカードを出すまで待つ（制限時間はあとで足す）。出したカードはあとから変えられない | `backend/src/game/game.ts` の `submit` |
 | 必要工数を消化し終わった領域への実装 | 進捗は増えないが、バグは同じように発生しうる | `backend/src/game/cicd.ts` の `implement` |
 | CI/CD の処理順・コミット履歴の並び | 出した順ではなく参加した順（出した順だと、誰が迷っていたかが分かるため）。コミット履歴は3つの領域の分を1本にまとめ、各コミットに領域を持たせる | `backend/src/game/game.ts` の `#runCiCd` |
-| CI/CD のあと | レトロスペクティブ（§9 Phase 6）はまだないので、すぐ次のスプリントに進む。結果は次のスプリントの画面のコミット履歴と進捗で見る | `backend/src/game/game.ts` の `#finishSprint` |
+| CI/CD のあと | レトロスペクティブ（§9 Phase 6）に入り、そのスプリントで各領域が進んだ分と、そのスプリントのコミットを見せる。全員が準備完了にしたら、スプリントを終える（§9 Phase 7。手札の補充はここ）。最終スプリントでも振り返りをしてからリリース判定をする。準備完了は全員がそろうまで取り消せる。制限時間はまだないので、全員が押すまで待つ | `backend/src/game/game.ts` の `markReady`、`#endSprint` |
 | マージ権限 | 全員が持ったまま（剥奪は PM と管理フェーズを足すときに作る）。CI/CD ではまだ見ない | |
 | 参加人数に応じた役職構成 | 骨格の段階では「エンジニア」と「産業スパイ」だけ。産業スパイは参加人数の3分の1（切り捨て、最低1人）。3人から始められる（動作確認しやすくするため。RULE.md の想定は6人以上） | `backend/src/game/roles.ts` の `spyCount`、`MIN_PLAYERS` |

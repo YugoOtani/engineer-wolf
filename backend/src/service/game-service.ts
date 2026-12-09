@@ -98,6 +98,30 @@ export class GameService {
     return result;
   }
 
+  /** 振り返りを終えて、次に進む準備ができたことにする（レトロスペクティブ）。全員がそろうとスプリントを終える */
+  markReady(gameId: string, playerId: string, token: string): ServiceResult<void> {
+    const found = this.#authenticate(gameId, playerId, token);
+    if (!found.ok) return found;
+    const { game, me } = found.value;
+
+    const result = game.markReady(me.id);
+    if (!result.ok) return err({ kind: 'REJECTED', message: result.error });
+    this.#commit(game);
+    return result;
+  }
+
+  /** 準備完了を取り消す（レトロスペクティブ） */
+  cancelReady(gameId: string, playerId: string, token: string): ServiceResult<void> {
+    const found = this.#authenticate(gameId, playerId, token);
+    if (!found.ok) return found;
+    const { game, me } = found.value;
+
+    const result = game.cancelReady(me.id);
+    if (!result.ok) return err({ kind: 'REJECTED', message: result.error });
+    this.#commit(game);
+    return result;
+  }
+
   /** ゲームから抜ける（開始前だけ）。最後の1人が抜けたら、ゲームを消す */
   leaveGame(gameId: string, playerId: string, token: string): ServiceResult<void> {
     const found = this.#authenticate(gameId, playerId, token);

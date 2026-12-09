@@ -4,7 +4,7 @@
 import type { Credentials } from '../types/credentials.ts';
 import type { Random } from '../types/random.ts';
 import { err, ok, type Result } from '../types/result.ts';
-import { createAreas, type AreaState } from './areas.ts';
+import { createAreas, type Area, type AreaState } from './areas.ts';
 import { drawCards, HAND_SIZE, type Action, type CardKind, type Submission } from './cards.ts';
 import { implement, type Commit } from './cicd.ts';
 import { judgeRelease } from './release.ts';
@@ -17,11 +17,18 @@ export const SPRINT_COUNT = 2;
  * ゲームの進行段階。
  * - LOBBY: 参加者を集めている
  * - DEVELOPMENT: 開発フェーズ（§9 Phase 4）。骨格では PM選出・プランニング・管理フェーズを飛ばしてここから始める。
- *   全員がカードを出したら CI/CD（§9 Phase 5）を処理し、スプリントを終えて（§9 Phase 7）次のスプリントの開発フェーズに入る。
- *   レトロスペクティブ（§9 Phase 6）はあとで足す
+ *   全員がカードを出したら CI/CD（§9 Phase 5）を処理し、レトロスペクティブに入る
+ * - RETRO: レトロスペクティブ（§9 Phase 6）。スプリントの結果を見て話し合う。
+ *   全員が準備完了にしたらスプリントを終え（§9 Phase 7）、次のスプリントの開発フェーズに入る。最終スプリントならリリース判定をする
  * - FINISHED: 最終スプリントが終わり、リリース判定（§12）をした
  */
-export type Phase = 'LOBBY' | 'DEVELOPMENT' | 'FINISHED';
+export type Phase = 'LOBBY' | 'DEVELOPMENT' | 'RETRO' | 'FINISHED';
+
+/** スプリントの CI/CD を終えた時点の、開発領域ごとの進捗。そのスプリントでどれだけ進んだかを、前のスプリントと比べて出すのに使う */
+export interface SprintProgress {
+  sprint: number;
+  areas: { area: Area; done: number }[];
+}
 
 /**
  * 本人宛ての通知。監視結果（§5.4）、クラッキングを防いだこと（§5.6）、内通者が知る仲間の正体（§5.9）などを入れる。
@@ -46,11 +53,13 @@ export interface Player {
   canMerge: boolean;
   /** このスプリントで提出した行動（§9 Phase 4）。まだなら undefined。中身は本人以外に見せない */
   submission?: Submission;
+  /** レトロスペクティブ（§9 Phase 6）で、次に進む準備ができたか。スプリントを終えたら false に戻す。全員に公開する */
+  ready: boolean;
 }
 
 /** 参加したばかりのプレイヤー。役職・手札・マージ権限は、始めたときに配る */
 export function newPlayer(id: string, name: string, token: string): Player {
-  return { id, name, token, notices: [], hand: [], canMerge: false };
+  return { id, name, token, notices: [], hand: [], canMerge: false, ready: false };
 }
 
 export class Game {
@@ -65,6 +74,8 @@ export class Game {
   areas: AreaState[] = [];
   /** コミット履歴（§3）。すべての開発領域の分を古い順に並べる */
   readonly commits: Commit[] = [];
+  /** スプリントごとの、CI/CD を終えた時点の進捗。古い順 */
+  readonly progress: SprintProgress[] = [];
   /** リリース判定（§12）で勝った陣営。終わるまでは undefined */
   winner?: Team;
   readonly #random: Random;
@@ -130,7 +141,7 @@ export class Game {
   /**
    * 手札からカードを1枚出し、作業対象を決める（§9 Phase 4）。
    * 1スプリントに1回だけ出せ、出したあとは変えられない。出したカードは手札から除く。
-   * 全員が出したら、CI/CD を処理してスプリントを終える
+   * 全員が出したら、CI/CD を処理してレトロスペクティブに入る
    */
   submit(playerId: string, action: Action): Result<void> {
     if (this.phase !== 'DEVELOPMENT') return err('いまはカードを出せません');
@@ -144,17 +155,59 @@ export class Game {
     player.hand.splice(cardIndex, 1);
     // クラッカー（§5.8）を足すまでは、選んだ行動がそのまま実行される
     player.submission = { chosen: action, executed: action };
-    if (this.players.every((p) => p.submission !== undefined)) this.#finishSprint();
+    if (this.players.every((p) => p.submission !== undefined)) this.#startRetro();
     return ok(undefined);
   }
 
-  // 全員の行動がそろったら、CI/CD を処理し、スプリントを終える。最終スプリントならリリース判定をする
-  #finishSprint(): void {
+  /**
+   * レトロスペクティブ（§9 Phase 6）を終えて、次に進む準備ができたことにする。すでに準備完了でもよい。
+   * 全員が準備完了になったら、スプリントを終える
+   */
+  markReady(playerId: string): Result<void> {
+    const player = this.#retroPlayer(playerId);
+    if (!player.ok) return player;
+
+    player.value.ready = true;
+    if (this.players.every((p) => p.ready)) this.#endSprint();
+    return ok(undefined);
+  }
+
+  /** 準備完了を取り消す（まだ話し合いたいとき）。準備完了でなくてもよい。全員がそろってスプリントを終えたあとは取り消せない */
+  cancelReady(playerId: string): Result<void> {
+    const player = this.#retroPlayer(playerId);
+    if (!player.ok) return player;
+
+    player.value.ready = false;
+    return ok(undefined);
+  }
+
+  // レトロスペクティブのあいだだけ、準備完了を変えられる
+  #retroPlayer(playerId: string): Result<Player> {
+    if (this.phase !== 'RETRO') return err('いまは振り返りの時間ではありません');
+    const player = this.players.find((p) => p.id === playerId);
+    if (player === undefined) return err('このゲームに参加していません');
+    return ok(player);
+  }
+
+  // 全員の行動がそろったら、CI/CD を処理し、その時点の進捗を残して、レトロスペクティブに入る
+  #startRetro(): void {
     this.#runCiCd(); // §9 Phase 5
-    this.#refillHands(); // §9 Phase 7
+    this.#recordProgress();
+    this.phase = 'RETRO'; // §9 Phase 6
+  }
+
+  // §9 Phase 7 スプリントを終える。最終スプリントならリリース判定をし、そうでなければ次のスプリントの開発フェーズに入る
+  #endSprint(): void {
+    this.#refillHands();
     this.#clearSubmissions();
-    if (this.sprint < SPRINT_COUNT) this.sprint += 1;
+    this.#clearReady();
+    if (this.sprint < SPRINT_COUNT) this.#nextSprint();
     else this.#release(); // §12
+  }
+
+  #nextSprint(): void {
+    this.sprint += 1;
+    this.phase = 'DEVELOPMENT';
   }
 
   // §9 Phase 5 確定した行動を処理する。いまは実装（Phase 5-1）だけ。
@@ -188,8 +241,16 @@ export class Game {
     }
   }
 
+  #recordProgress(): void {
+    this.progress.push({ sprint: this.sprint, areas: this.areas.map((a) => ({ area: a.area, done: a.done })) });
+  }
+
   #clearSubmissions(): void {
     for (const player of this.players) player.submission = undefined;
+  }
+
+  #clearReady(): void {
+    for (const player of this.players) player.ready = false;
   }
 
   // §12 リリース判定をして、ゲームを終える

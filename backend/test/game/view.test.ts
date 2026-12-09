@@ -29,12 +29,18 @@ function assertNotIncluded(view: unknown, secrets: string[]) {
 
 const ROLES = ['ENGINEER', 'SPY'];
 
-/** 全員が参加した順に通常実装を出す。産業スパイ（乱数 0 のときは3人目）は意図的にバグを入れる */
-function playSprint(game: Game) {
+/** 全員が参加した順に通常実装を出す（レトロスペクティブに入る）。産業スパイ（乱数 0 のときは3人目）は意図的にバグを入れる */
+function submitAll(game: Game) {
   game.players.forEach((p, i) => {
     const area = (['FRONTEND', 'BACKEND', 'INFRA'] as const)[i % 3]!;
     assert.ok(game.submit(p.id, { card: 'IMPLEMENT', area, injectBug: p.role === 'SPY' }).ok);
   });
+}
+
+/** 全員がカードを出し、振り返りを終えて、スプリントを終える */
+function playSprint(game: Game) {
+  submitAll(game);
+  for (const p of game.players) assert.ok(game.markReady(p.id).ok);
 }
 
 /** 最後まで遊んで終わったゲーム。乱数 0 なので、すべての実装でバグが入る */
@@ -58,11 +64,12 @@ describe('§10 情報の公開範囲', () => {
         sprint: 0,
         sprintCount: 8,
         players: [
-          { id: 'player-1', name: 'プレイヤー1', connected: false, canMerge: false, submitted: false },
-          { id: 'player-2', name: 'プレイヤー2', connected: false, canMerge: false, submitted: false },
+          { id: 'player-1', name: 'プレイヤー1', connected: false, canMerge: false, submitted: false, ready: false },
+          { id: 'player-2', name: 'プレイヤー2', connected: false, canMerge: false, submitted: false, ready: false },
         ],
         areas: [],
         commits: [],
+        progress: [],
         result: null,
       });
     });
@@ -115,6 +122,38 @@ describe('§10 情報の公開範囲', () => {
         { id: 2, sprint: 1, playerId: 'player-2', card: 'IMPLEMENT', area: 'BACKEND' },
         { id: 3, sprint: 1, playerId: 'player-3', card: 'IMPLEMENT', area: 'INFRA' },
       ]);
+    });
+
+    it('振り返り（§9 Phase 6）では、準備完了にした人と、スプリントごとの CI/CD を終えた時点の進捗が見える', () => {
+      const game = startedGame(3);
+      submitAll(game);
+      assert.ok(game.markReady('player-2').ok);
+      const view = sharedView(game, NONE);
+      assert.equal(view.phase, 'RETRO');
+      assert.deepEqual(
+        view.players.map((p) => p.ready),
+        [false, true, false],
+      );
+      assert.deepEqual(view.progress, [
+        {
+          sprint: 1,
+          areas: [
+            { area: 'FRONTEND', done: 1 },
+            { area: 'BACKEND', done: 1 },
+            { area: 'INFRA', done: 1 },
+          ],
+        },
+      ]);
+    });
+
+    it('最終スプリントの振り返りでも、コミットでバグが入ったか、意図的なバグ混入か、残存バグ数、役職を含まない', () => {
+      const game = startedGame(3);
+      for (let i = 1; i < SPRINT_COUNT; i++) playSprint(game);
+      submitAll(game);
+      assert.equal(game.phase, 'RETRO');
+      const view = sharedView(game, NONE);
+      assert.equal(view.result, null);
+      assertNotIncluded(view, ['bug', 'intentional', ...ROLES]);
     });
 
     it('終わるまでは、コミットでバグが入ったか、意図的なバグ混入か、残存バグ数、役職を含まない', () => {

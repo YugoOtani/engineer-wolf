@@ -168,12 +168,13 @@ describe('POST /api/games/:gameId/actions', () => {
     assert.deepEqual(await res.json(), { error: 'このスプリントのカードはもう出しています' });
   });
 
-  it('全員が最終スプリントまで出すと、ゲームが終わり、共有データにリリース判定の結果が載る', async () => {
+  it('全員が最終スプリントまで出して振り返りを終えると、ゲームが終わり、共有データにリリース判定の結果が載る', async () => {
     const { app, players } = await startedGame();
     for (let sprint = 1; sprint <= 8; sprint++) {
       for (const me of players) {
         assert.equal((await postAction(app, me, { card: 'IMPLEMENT', area: 'BACKEND', injectBug: false })).status, 204);
       }
+      for (const me of players) assert.equal((await postReady(app, me)).status, 204);
     }
     const shared = await (await get(app, '/api/games/ABC234/shared', authHeaders(players[0]!))).json();
     const { phase, commits, result } = shared as { phase: string; commits: unknown[]; result: { winner: string } };
@@ -190,6 +191,73 @@ describe('POST /api/games/:gameId/actions', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ card: 'IMPLEMENT', area: 'BACKEND', injectBug: false }),
     });
+    assert.equal(res.status, 401);
+  });
+});
+
+function postReady(app: App, me: Creds) {
+  return app.request('/api/games/ABC234/ready', { method: 'POST', headers: authHeaders(me) });
+}
+
+function deleteReady(app: App, me: Creds) {
+  return app.request('/api/games/ABC234/ready', { method: 'DELETE', headers: authHeaders(me) });
+}
+
+describe('POST /api/games/:gameId/ready・DELETE /api/games/:gameId/ready', () => {
+  /** 3人で始め、全員がカードを出して振り返りに入ったゲーム */
+  async function retroGame() {
+    const app = fixedApp();
+    const players = await setupGame(app, 3);
+    await postStart(app, 'ABC234', authHeaders(players[0]!));
+    for (const me of players) {
+      await app.request('/api/games/ABC234/actions', {
+        method: 'POST',
+        headers: { ...authHeaders(me), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ card: 'IMPLEMENT', area: 'BACKEND', injectBug: false }),
+      });
+    }
+    return { app, players };
+  }
+
+  async function shared(app: App, me: Creds) {
+    const res = await get(app, '/api/games/ABC234/shared', authHeaders(me));
+    return (await res.json()) as { phase: string; sprint: number; players: { ready: boolean }[] };
+  }
+
+  it('準備完了にすると 204 で、共有データに載る。取り消すと 204 で消える', async () => {
+    const { app, players } = await retroGame();
+    const me = players[0]!;
+    assert.equal((await shared(app, me)).phase, 'RETRO');
+
+    const res = await postReady(app, me);
+    assert.equal(res.status, 204);
+    assert.equal(await res.text(), '');
+    assert.deepEqual((await shared(app, me)).players.map((p) => p.ready), [true, false, false]);
+
+    assert.equal((await deleteReady(app, me)).status, 204);
+    assert.deepEqual((await shared(app, me)).players.map((p) => p.ready), [false, false, false]);
+  });
+
+  it('全員が準備完了にすると、次のスプリントの開発フェーズに入る', async () => {
+    const { app, players } = await retroGame();
+    for (const me of players) assert.equal((await postReady(app, me)).status, 204);
+    const { phase, sprint } = await shared(app, players[0]!);
+    assert.equal(phase, 'DEVELOPMENT');
+    assert.equal(sprint, 2);
+  });
+
+  it('振り返りでないときは 400 とエラーの文言が返る', async () => {
+    const app = fixedApp();
+    const [host] = await setupGame(app, 3);
+    for (const res of [await postReady(app, host!), await deleteReady(app, host!)]) {
+      assert.equal(res.status, 400);
+      assert.deepEqual(await res.json(), { error: 'いまは振り返りの時間ではありません' });
+    }
+  });
+
+  it('ヘッダーがなければ 401', async () => {
+    const { app } = await retroGame();
+    const res = await app.request('/api/games/ABC234/ready', { method: 'POST' });
     assert.equal(res.status, 401);
   });
 });
@@ -240,11 +308,12 @@ describe('GET /api/games/:gameId/shared', () => {
       sprint: 0,
       sprintCount: 8,
       players: [
-        { id: 'player-1', name: 'P1', connected: false, canMerge: false, submitted: false },
-        { id: 'player-3', name: 'P2', connected: false, canMerge: false, submitted: false },
+        { id: 'player-1', name: 'P1', connected: false, canMerge: false, submitted: false, ready: false },
+        { id: 'player-3', name: 'P2', connected: false, canMerge: false, submitted: false, ready: false },
       ],
       areas: [],
       commits: [],
+      progress: [],
       result: null,
     });
     assert.deepEqual(await fromGuest.json(), body);

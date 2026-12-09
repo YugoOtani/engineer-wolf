@@ -1,14 +1,14 @@
 // 開発フェーズ（§9 Phase 4）。進捗とコミット履歴を見ながら、手札からカードを1枚出す。
-// 全員が出すとサーバーが CI/CD を処理して次のスプリントに進むので、結果はコミット履歴と進捗に出る
+// 全員が出すとサーバーが CI/CD を処理し、振り返り（Retro）に進む
 
 import type { PrivateView, SharedView } from '../../api.ts';
 import type { Session } from '../../session.ts';
+import { MyRole } from '../game/MyRole.tsx';
+import { Notices } from '../game/Notices.tsx';
 import { ActionForm } from './ActionForm.tsx';
 import { AreaProgress } from './AreaProgress.tsx';
 import { CommitLog } from './CommitLog.tsx';
-import { MyRole } from './MyRole.tsx';
 import { MySubmission } from './MySubmission.tsx';
-import { Notices } from './Notices.tsx';
 import { SubmissionStatus } from './SubmissionStatus.tsx';
 
 interface Props {
