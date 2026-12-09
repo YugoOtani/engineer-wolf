@@ -4,12 +4,18 @@
 import type { Credentials } from '../types/credentials.ts';
 import type { Random } from '../types/random.ts';
 import { err, ok, type Result } from '../types/result.ts';
+import { createAreas, type AreaState } from './areas.ts';
+import { drawCards, HAND_SIZE, type Action, type CardKind, type Submission } from './cards.ts';
 import { dealRoles, MIN_PLAYERS, type Role } from './roles.ts';
+
+/** スプリント数（§1。暫定） */
+export const SPRINT_COUNT = 8;
 
 /**
  * ゲームの進行段階。
  * - LOBBY: 参加者を集めている
- * - DEVELOPMENT: 開発フェーズ（§9 Phase 4）。骨格では PM選出・プランニング・管理フェーズを飛ばしてここから始める
+ * - DEVELOPMENT: 開発フェーズ（§9 Phase 4）。骨格では PM選出・プランニング・管理フェーズを飛ばしてここから始める。
+ *   全員がカードを出したら CI/CD（§9 Phase 5）を処理する（段階5の続きで足す）
  */
 export type Phase = 'LOBBY' | 'DEVELOPMENT';
 
@@ -30,6 +36,17 @@ export interface Player {
   role?: Role;
   /** 本人宛ての通知。古い順に並べる。本人以外に見せない */
   notices: Notice[];
+  /** 手札（§7）。本人以外に見せない */
+  hand: CardKind[];
+  /** マージ権限（§6.1）。始めたときに全員に付ける（§8-5）。全員に公開する */
+  canMerge: boolean;
+  /** このスプリントで提出した行動（§9 Phase 4）。まだなら undefined。中身は本人以外に見せない */
+  submission?: Submission;
+}
+
+/** 参加したばかりのプレイヤー。役職・手札・マージ権限は、始めたときに配る */
+export function newPlayer(id: string, name: string, token: string): Player {
+  return { id, name, token, notices: [], hand: [], canMerge: false };
 }
 
 export class Game {
@@ -38,6 +55,10 @@ export class Game {
   hostId: string;
   readonly players: Player[];
   phase: Phase = 'LOBBY';
+  /** いまのスプリント（1 から SPRINT_COUNT）。始まる前は 0 */
+  sprint = 0;
+  /** 開発領域（§3）。始まる前は空 */
+  areas: AreaState[] = [];
   readonly #random: Random;
 
   /** 作った人（host）がホストになり、最初のプレイヤーになる（§8-1） */
@@ -81,19 +102,57 @@ export class Game {
     return ok(player);
   }
 
-  /** ゲームを始める（§8）。ホストだけができる。役職を割り当てて第1スプリントに入る */
+  /** ゲームを始める（§8）。ホストだけができる。準備をして第1スプリントに入る */
   start(playerId: string): Result<void> {
     if (playerId !== this.hostId) return err('ゲームを始められるのはホストだけです');
     if (this.phase !== 'LOBBY') return err('ゲームはすでに始まっています');
     if (this.players.length < MIN_PLAYERS) return err(`${MIN_PLAYERS}人以上集まると始められます`);
 
-    // §8-3 役職の割り当て
+    // §8-2 必要工数を決め、§8-6 進捗とバグ数を0にする
+    this.areas = createAreas(this.players.length, SPRINT_COUNT);
+    this.#assignRoles(); // §8-3
+    this.#dealHands(); // §8-4
+    this.#grantMergeRights(); // §8-5
+    // §8-7 第1スプリントを始める（PM選出・プランニング・管理フェーズはあとで足すので、開発フェーズから始める）
+    this.sprint = 1;
+    this.phase = 'DEVELOPMENT';
+    return ok(undefined);
+  }
+
+  /**
+   * 手札からカードを1枚出し、作業対象を決める（§9 Phase 4）。
+   * 1スプリントに1回だけ出せ、出したあとは変えられない。出したカードは手札から除く
+   */
+  submit(playerId: string, action: Action): Result<void> {
+    if (this.phase !== 'DEVELOPMENT') return err('いまはカードを出せません');
+    const player = this.players.find((p) => p.id === playerId);
+    if (player === undefined) return err('このゲームに参加していません');
+    if (player.submission !== undefined) return err('このスプリントのカードはもう出しています');
+    const cardIndex = player.hand.indexOf(action.card);
+    if (cardIndex === -1) return err('そのカードは手札にありません');
+    if (action.injectBug && player.role !== 'SPY') return err('意図的なバグ混入は産業スパイだけが選べます');
+
+    player.hand.splice(cardIndex, 1);
+    // クラッカー（§5.8）を足すまでは、選んだ行動がそのまま実行される
+    player.submission = { chosen: action, executed: action };
+    return ok(undefined);
+  }
+
+  // §8-3 役職を割り当てる
+  #assignRoles(): void {
     const roles = dealRoles(this.players.length, this.#random);
     this.players.forEach((player, i) => {
       player.role = roles[i];
     });
-    // §8-7 第1スプリントを始める（必要工数・手札・マージ権限など §8 の残りは段階5で足す）
-    this.phase = 'DEVELOPMENT';
-    return ok(undefined);
+  }
+
+  // §8-4 初期手札を配る
+  #dealHands(): void {
+    for (const player of this.players) player.hand = drawCards(HAND_SIZE, this.#random);
+  }
+
+  // §8-5 全員にマージ権限を付ける
+  #grantMergeRights(): void {
+    for (const player of this.players) player.canMerge = true;
   }
 }

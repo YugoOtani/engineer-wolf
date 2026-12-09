@@ -19,6 +19,6 @@ export function PhaseScreen({ session, state, onChanged, onLeave }: Props) {
     case 'LOBBY':
       return <Lobby session={session} shared={state.shared} onChanged={onChanged} onLeave={onLeave} />;
     case 'DEVELOPMENT':
-      return <Development shared={state.shared} me={state.private} />;
+      return <Development session={session} shared={state.shared} me={state.private} onChanged={onChanged} />;
   }
 }

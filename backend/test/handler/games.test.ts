@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { PubSub } from '../../src/util/pubsub.ts';
-import { authHeaders, fixedApp, postJson, postStart, setupGame } from './helpers.ts';
+import { authHeaders, fixedApp, postJson, postStart, setupGame, type App, type Creds } from './helpers.ts';
 
 describe('POST /api/games', () => {
   it('名前を送ると、作った人の gameId、playerId、token が返る', async () => {
@@ -117,6 +117,68 @@ function get(app: ReturnType<typeof fixedApp>, path: string, headers: Record<str
   return app.request(path, { headers });
 }
 
+describe('POST /api/games/:gameId/actions', () => {
+  function postAction(app: App, me: Creds, body: unknown) {
+    return app.request('/api/games/ABC234/actions', {
+      method: 'POST',
+      headers: { ...authHeaders(me), 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  }
+
+  async function startedGame() {
+    const app = fixedApp();
+    const players = await setupGame(app, 3);
+    await postStart(app, 'ABC234', authHeaders(players[0]!));
+    return { app, players };
+  }
+
+  it('カードを出すと 204 で、本文には何も返さない。自分の個人データに選んだ行動が載る', async () => {
+    const { app, players } = await startedGame();
+    const me = players[0]!;
+    const res = await postAction(app, me, { card: 'IMPLEMENT', area: 'BACKEND', injectBug: false });
+    assert.equal(res.status, 204);
+    assert.equal(await res.text(), '');
+
+    const view = await (await get(app, '/api/games/ABC234/private', authHeaders(me))).json();
+    assert.deepEqual((view as { submission: unknown }).submission, { card: 'IMPLEMENT', area: 'BACKEND', injectBug: false });
+  });
+
+  it('本文の形が違えば 400 とエラーの文言が返る', async () => {
+    const { app, players } = await startedGame();
+    const me = players[0]!;
+    const cases = [
+      [{ card: 'AI', area: 'BACKEND', injectBug: false }, '出すカードを選んでください'],
+      [{ card: 'IMPLEMENT', area: 'DB', injectBug: false }, '作業する開発領域を選んでください'],
+      [{ card: 'IMPLEMENT', area: 'BACKEND' }, 'バグを入れるかどうかを選んでください'],
+    ] as const;
+    for (const [body, error] of cases) {
+      const res = await postAction(app, me, body);
+      assert.equal(res.status, 400);
+      assert.deepEqual(await res.json(), { error });
+    }
+  });
+
+  it('ルール上出せなければ 400', async () => {
+    const { app, players } = await startedGame();
+    const me = players[0]!;
+    assert.equal((await postAction(app, me, { card: 'IMPLEMENT', area: 'BACKEND', injectBug: false })).status, 204);
+    const res = await postAction(app, me, { card: 'IMPLEMENT', area: 'BACKEND', injectBug: false });
+    assert.equal(res.status, 400);
+    assert.deepEqual(await res.json(), { error: 'このスプリントのカードはもう出しています' });
+  });
+
+  it('ヘッダーがなければ 401', async () => {
+    const { app } = await startedGame();
+    const res = await app.request('/api/games/ABC234/actions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ card: 'IMPLEMENT', area: 'BACKEND', injectBug: false }),
+    });
+    assert.equal(res.status, 401);
+  });
+});
+
 describe('DELETE /api/games/:gameId/players/me', () => {
   it('抜けると 204 が返り、ほかの人の共有データから消える', async () => {
     const app = fixedApp();
@@ -160,10 +222,13 @@ describe('GET /api/games/:gameId/shared', () => {
       gameId: 'ABC234',
       phase: 'LOBBY',
       hostId: 'player-1',
+      sprint: 0,
+      sprintCount: 8,
       players: [
-        { id: 'player-1', name: 'P1', connected: false },
-        { id: 'player-3', name: 'P2', connected: false },
+        { id: 'player-1', name: 'P1', connected: false, canMerge: false, submitted: false },
+        { id: 'player-3', name: 'P2', connected: false, canMerge: false, submitted: false },
       ],
+      areas: [],
     });
     assert.deepEqual(await fromGuest.json(), body);
   });
@@ -199,7 +264,7 @@ describe('GET /api/games/:gameId/private', () => {
     const [host] = await setupGame(app, 1);
     const res = await get(app, '/api/games/ABC234/private', authHeaders(host!));
     assert.equal(res.status, 200);
-    assert.deepEqual(await res.json(), { role: null, notices: [] });
+    assert.deepEqual(await res.json(), { role: null, notices: [], hand: [], submission: null });
   });
 
   // 本人の役職が返ることは test/game/view.test.ts で確かめる。ここでは全員分を合わせて数える

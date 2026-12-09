@@ -27,8 +27,10 @@ backend/src/handler/main.ts        API の入口（Hono）。リソースごと�
 backend/src/handler/games.ts       /api/games の下のルートとハンドラ、本文の検証
 backend/src/handler/common.ts      リソースをまたいで使うもの（認証ヘッダーの検証、エラー応答、キャッシュさせないミドルウェア）
 backend/src/main.ts                Node.js で起動する入口。API と frontend/dist/ を配信する
-backend/src/game/game.ts           ゲームの本体（Game クラス）。参加・本人の確認・開始。HTTP のことは知らない
+backend/src/game/game.ts           ゲームの本体（Game クラス）。参加・本人の確認・開始（ゲームの準備）・カードの提出。HTTP のことは知らない
 backend/src/game/roles.ts          役職と、その割り当て（§4）
+backend/src/game/areas.ts          開発領域と必要工数（§3）
+backend/src/game/cards.ts          アクションカード、手札の枚数、カードの抽選（§7）、提出した行動（選んだ行動と実行される行動）
 backend/src/game/view.ts           何を誰に見せるか（§10）。共有データ（全員に同じ）と個人データ（本人だけ）を作る。レスポンスに出す状態は必ずここを通す
 backend/src/game/ids.ts            ゲームID、プレイヤーID、トークンの本物の作り方
 backend/src/repository/store.ts    ゲームの保存と取り出しだけ。今はメモリ上に持つ（サーバー1台が前提）
@@ -45,7 +47,7 @@ frontend/src/api.ts                API のクライアント（hc）と、認証
 frontend/src/session.ts            参加中のゲームの情報（Session）の保存と読み出し。タブごとの分（sessionStorage）と、最後に入ったゲーム（localStorage）
 frontend/src/sse.ts                SSE の本文を読む（readEvents）。ヘッダーで本人を確かめるため EventSource は使わない
 frontend/src/App.tsx               画面の切り替えだけ
-frontend/src/screens/<画面>/       画面と、その画面だけで使う部品（entrance/: 作成・参加・最後に入ったゲームに戻る、game/: 参加中のゲームの状態を取って画面を切り替える、lobby/: 開始前の待合室と抜けるボタン、development/: 開発フェーズ）
+frontend/src/screens/<画面>/       画面と、その画面だけで使う部品（entrance/: 作成・参加・最後に入ったゲームに戻る、game/: 参加中のゲームの状態を取って画面を切り替える、lobby/: 開始前の待合室と抜けるボタン、development/: 開発フェーズの進捗とカードの提出）
 frontend/src/components/           ゲームや API を知らない汎用の部品（TextField、ErrorMessage、Loading）
 frontend/vite.config.ts            開発サーバーの設定（/api を backend へ中継）
 shared/api.ts                      frontend と backend で共有する型
@@ -61,9 +63,10 @@ API のリクエストとレスポンスの型は `handler/` に書いたルー�
 | POST | `/api/games` | ゲームを作る `{ name }` → `{ gameId, playerId, token }`。作った人がホストになる |
 | POST | `/api/games/:gameId/players` | ゲームに参加する `{ name }` → `{ gameId, playerId, token }`。開始前だけ。同じ名前は不可 |
 | DELETE | `/api/games/:gameId/players/me` | ゲームから抜ける → 204。開始前だけ。最後の1人が抜けるとゲームを消す |
-| POST | `/api/games/:gameId/start` | ゲームを始める（ホストだけ）→ 204。役職を割り当てて開発フェーズに入る |
-| GET | `/api/games/:gameId/shared` | 全員に同じ内容の状態（参加者だけ）→ `{ gameId, phase, hostId, players: [{ id, name, connected }] }`。`connected` は、いま `/events` につないでいるか |
-| GET | `/api/games/:gameId/private` | 本人だけに見せる状態 → `{ role, notices: [{ message }] }`。`role` は始まる前は `null` |
+| POST | `/api/games/:gameId/start` | ゲームを始める（ホストだけ）→ 204。必要工数を決め、役職・手札3枚・マージ権限を配って、第1スプリントの開発フェーズに入る |
+| POST | `/api/games/:gameId/actions` | 手札からカードを1枚出す `{ card, area, injectBug }` → 204。開発フェーズに1スプリント1回だけ。`injectBug: true` は産業スパイだけ |
+| GET | `/api/games/:gameId/shared` | 全員に同じ内容の状態（参加者だけ）→ `{ gameId, phase, hostId, sprint, sprintCount, players: [{ id, name, connected, canMerge, submitted }], areas: [{ area, required, done }] }`。`connected` は、いま `/events` につないでいるか。`submitted` はこのスプリントのカードを出したか（何を出したかは出さない）。残存バグ数は出さない |
+| GET | `/api/games/:gameId/private` | 本人だけに見せる状態 → `{ role, notices: [{ message }], hand, submission }`。`role` は始まる前は `null`。`submission` はこのスプリントに自分が選んだ行動（まだなら `null`） |
 | GET | `/api/games/:gameId/events` | 状態が変わったことを SSE で知らせる（参加者だけ）。`event: changed` を送り、中身は載せない。つないだ直後にも1回送る。参加者がつながったとき・切れたときにも送る。25秒ごとにコメント（`: keep-alive`）を送る |
 
 画面は `/events` につなぎっぱなしにし、`changed` が届くたびに `/shared` と `/private` を取り直します。切れたら1秒から30秒まで間隔を延ばしながらつなぎ直します（401・404 のときはつなぎ直さない）。
@@ -89,4 +92,8 @@ API の応答にはすべて `Cache-Control: no-store` を付け、画面から�
 | 項目 | 仮の決定 | 場所 |
 |---|---|---|
 | 退出 | 開始前だけ抜けられる。ホストが抜けたら、残った人のうち最も早く参加した人がホストになる。最後の1人が抜けたらゲームを消す。始まったあとに抜けた人（画面を閉じた人）の扱いは未定 | `backend/src/game/game.ts` の `leave` |
+| スプリント数 | ルールの暫定どおり8回 | `backend/src/game/game.ts` の `SPRINT_COUNT` |
+| 必要工数の計算係数 | ルールの初期値どおり0.6。3つの領域へ均等に分け、余りはフロントエンド、バックエンドの順に1ずつ足す | `backend/src/game/areas.ts` |
+| アクションカードの出現率 | 骨格の段階では通常実装しかないので、いつも通常実装を配る | `backend/src/game/cards.ts` の `drawCards` |
+| 手札交換・パスの可否 | 骨格の段階ではパスできない。全員がカードを出すまで待つ（制限時間はあとで足す）。出したカードはあとから変えられない | `backend/src/game/game.ts` の `submit` |
 | 参加人数に応じた役職構成 | 骨格の段階では「エンジニア」と「産業スパイ」だけ。産業スパイは参加人数の3分の1（切り捨て、最低1人）。3人から始められる（動作確認しやすくするため。RULE.md の想定は6人以上） | `backend/src/game/roles.ts` の `spyCount`、`MIN_PLAYERS` |

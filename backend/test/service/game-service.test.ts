@@ -154,6 +154,52 @@ describe('§8 ゲームの準備', () => {
   });
 });
 
+describe('§9 Phase 4 カードを出す', () => {
+  const IMPLEMENT_FRONTEND = { card: 'IMPLEMENT', area: 'FRONTEND', injectBug: false } as const;
+
+  function startedGame() {
+    const { store, service } = setup(['ABC234']);
+    const host = unwrap(service.createGame('P1'));
+    const others = ['P2', 'P3'].map((name) => unwrap(service.joinGame('ABC234', name)));
+    unwrap(service.startGame('ABC234', host.playerId, host.token));
+    return { store, service, players: [host, ...others] };
+  }
+
+  it('出すと、保存されたゲームに記録され、購読している人に通知が届く', () => {
+    const { store, service, players } = startedGame();
+    const me = players[0]!;
+    let count = 0;
+    unwrap(service.subscribe('ABC234', me.playerId, me.token, () => count++));
+    count = 0;
+
+    unwrap(service.submitAction('ABC234', me.playerId, me.token, IMPLEMENT_FRONTEND));
+    assert.equal(store.get('ABC234')?.players[0]?.submission?.chosen.area, 'FRONTEND');
+    assert.equal(count, 1);
+  });
+
+  it('ルール上出せないときは REJECTED で、通知も届かない', () => {
+    const { service, players } = startedGame();
+    const me = players[0]!;
+    let count = 0;
+    unwrap(service.subscribe('ABC234', me.playerId, me.token, () => count++));
+    count = 0;
+
+    // 乱数 0 のとき、ホストはエンジニア
+    const result = service.submitAction('ABC234', me.playerId, me.token, { ...IMPLEMENT_FRONTEND, injectBug: true });
+    assert.deepEqual(result, {
+      ok: false,
+      error: { kind: 'REJECTED', message: '意図的なバグ混入は産業スパイだけが選べます' },
+    });
+    assert.equal(count, 0);
+  });
+
+  it('token が合わなければ UNAUTHORIZED', () => {
+    const { service, players } = startedGame();
+    const result = service.submitAction('ABC234', players[0]!.playerId, 'wrong', IMPLEMENT_FRONTEND);
+    assert.equal(result.ok ? undefined : result.error.kind, 'UNAUTHORIZED');
+  });
+});
+
 // §10 情報の公開範囲：変化の通知には中身を載せない（購読者には何も渡さない）
 describe('§10 ゲームの変化の通知', () => {
   /** ホストがゲームを作った直後の service と、その changes */

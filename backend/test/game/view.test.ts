@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { Game, type Player } from '../../src/game/game.ts';
+import { Game, newPlayer, type Player } from '../../src/game/game.ts';
 import { privateView, sharedView } from '../../src/game/view.ts';
 
 function player(n: number): Player {
-  return { id: `player-${n}`, name: `プレイヤー${n}`, token: `token-${n}`, notices: [] };
+  return newPlayer(`player-${n}`, `プレイヤー${n}`, `token-${n}`);
 }
 
 /** ホストと、ほかに (count - 1) 人が参加したゲーム。乱数は 0 に固定する */
@@ -39,10 +39,13 @@ describe('§10 情報の公開範囲', () => {
         gameId: 'ABC234',
         phase: 'LOBBY',
         hostId: 'player-1',
+        sprint: 0,
+        sprintCount: 8,
         players: [
-          { id: 'player-1', name: 'プレイヤー1', connected: false },
-          { id: 'player-2', name: 'プレイヤー2', connected: false },
+          { id: 'player-1', name: 'プレイヤー1', connected: false, canMerge: false, submitted: false },
+          { id: 'player-2', name: 'プレイヤー2', connected: false, canMerge: false, submitted: false },
         ],
+        areas: [],
       });
     });
 
@@ -54,8 +57,40 @@ describe('§10 情報の公開範囲', () => {
       );
     });
 
-    it('始まったら進行段階が開発フェーズになる', () => {
-      assert.equal(sharedView(startedGame(3), NONE).phase, 'DEVELOPMENT');
+    it('始まったら進行段階が開発フェーズになり、スプリント、マージ権限、開発領域の進捗と必要工数が見える', () => {
+      const view = sharedView(startedGame(3), NONE);
+      assert.equal(view.phase, 'DEVELOPMENT');
+      assert.equal(view.sprint, 1);
+      assert.ok(view.players.every((p) => p.canMerge && !p.submitted));
+      assert.deepEqual(view.areas, [
+        { area: 'FRONTEND', required: 5, done: 0 },
+        { area: 'BACKEND', required: 5, done: 0 },
+        { area: 'INFRA', required: 4, done: 0 },
+      ]);
+    });
+
+    it('カードを出した人には submitted が付くが、出したカード・作業対象・バグ混入は含まない（§9 Phase 4）', () => {
+      const game = startedGame(3);
+      // 乱数 0 のとき、3人目が産業スパイ
+      assert.ok(game.submit('player-3', { card: 'IMPLEMENT', area: 'INFRA', injectBug: true }).ok);
+      const view = sharedView(game, NONE);
+
+      assert.deepEqual(
+        view.players.map((p) => p.submitted),
+        [false, false, true],
+      );
+      assertNotIncluded(view.players, ['IMPLEMENT', 'INFRA']);
+      assertNotIncluded(view, ['injectBug', 'IMPLEMENT']);
+    });
+
+    it('残存バグ数を含まない（§3、§10）', () => {
+      const game = startedGame(3);
+      game.areas[0]!.bugs = 2;
+      assertNotIncluded(sharedView(game, NONE), ['bugs']);
+    });
+
+    it('誰の手札も含まない', () => {
+      assertNotIncluded(sharedView(startedGame(3), NONE), ['IMPLEMENT', 'hand']);
     });
 
     it('誰の token も含まない', () => {
@@ -77,7 +112,27 @@ describe('§10 情報の公開範囲', () => {
   describe('個人データ（本人だけ）', () => {
     it('始まる前は役職がなく、通知もない', () => {
       const game = gameWith(3);
-      assert.deepEqual(privateView(game, game.players[1]!), { role: null, notices: [] });
+      assert.deepEqual(privateView(game, game.players[1]!), { role: null, notices: [], hand: [], submission: null });
+    });
+
+    it('始まったら自分の手札が見え、出したカードは手札から消えて、選んだ行動として見える', () => {
+      const game = startedGame(3);
+      const me = game.players[0]!;
+      assert.deepEqual(privateView(game, me).hand, ['IMPLEMENT', 'IMPLEMENT', 'IMPLEMENT']);
+      assert.equal(privateView(game, me).submission, null);
+
+      assert.ok(game.submit(me.id, { card: 'IMPLEMENT', area: 'BACKEND', injectBug: false }).ok);
+      const view = privateView(game, me);
+      assert.deepEqual(view.hand, ['IMPLEMENT', 'IMPLEMENT']);
+      assert.deepEqual(view.submission, { card: 'IMPLEMENT', area: 'BACKEND', injectBug: false });
+    });
+
+    it('他人が出したカードと作業対象は見えない', () => {
+      const game = startedGame(3);
+      assert.ok(game.submit('player-3', { card: 'IMPLEMENT', area: 'INFRA', injectBug: true }).ok);
+      const view = privateView(game, game.players[0]!);
+      assert.equal(view.submission, null);
+      assertNotIncluded(view, ['INFRA', 'true']);
     });
 
     it('始まったら自分の役職が見える', () => {

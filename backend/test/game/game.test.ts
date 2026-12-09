@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { Game, type Player } from '../../src/game/game.ts';
+import { Game, newPlayer, type Player } from '../../src/game/game.ts';
 
 function player(n: number): Player {
-  return { id: `player-${n}`, name: `プレイヤー${n}`, token: `token-${n}`, notices: [] };
+  return newPlayer(`player-${n}`, `プレイヤー${n}`, `token-${n}`);
 }
 
 /** ホストと、ほかに (count - 1) 人が参加したゲーム。乱数は 0 に固定する */
@@ -99,6 +99,28 @@ describe('§8 ゲームの準備', () => {
   });
 
   describe('開始', () => {
+    it('始めると、必要工数が決まり、進捗とバグが0になる（§8-2、§8-6）', () => {
+      const game = gameWith(3);
+      assert.equal(game.areas.length, 0);
+      assert.ok(game.start('player-1').ok);
+      assert.deepEqual(
+        game.areas.map((a) => [a.required, a.done, a.bugs]),
+        [
+          [5, 0, 0],
+          [5, 0, 0],
+          [4, 0, 0],
+        ],
+      );
+    });
+
+    it('始めると、全員に初期手札3枚とマージ権限が配られ、第1スプリントになる（§8-4、§8-5、§8-7）', () => {
+      const game = gameWith(3);
+      assert.ok(game.players.every((p) => p.hand.length === 0 && !p.canMerge));
+      assert.ok(game.start('player-1').ok);
+      assert.ok(game.players.every((p) => p.hand.length === 3 && p.canMerge));
+      assert.equal(game.sprint, 1);
+    });
+
     it('ホストが始めると、全員に役職が割り当てられ、開発フェーズに入る（§8-3、§8-7）', () => {
       const game = gameWith(3);
       assert.deepEqual(game.start('player-1'), { ok: true, value: undefined });
@@ -125,5 +147,89 @@ describe('§8 ゲームの準備', () => {
       assert.ok(game.start('player-1').ok);
       assert.deepEqual(game.start('player-1'), { ok: false, error: 'ゲームはすでに始まっています' });
     });
+  });
+});
+
+describe('§9 Phase 4 開発フェーズ', () => {
+  function startedGame(): Game {
+    const game = gameWith(3);
+    assert.ok(game.start('player-1').ok);
+    return game;
+  }
+
+  it('手札からカードを出すと、手札から1枚減り、選んだ行動と実行される行動が記録される', () => {
+    const game = startedGame();
+    const action = { card: 'IMPLEMENT', area: 'FRONTEND', injectBug: false } as const;
+    assert.deepEqual(game.submit('player-1', action), { ok: true, value: undefined });
+
+    const me = game.players[0]!;
+    assert.equal(me.hand.length, 2);
+    // クラッカーがいないので、選んだ行動がそのまま実行される
+    assert.deepEqual(me.submission, { chosen: action, executed: action });
+  });
+
+  it('1スプリントに出せるのは1枚だけ', () => {
+    const game = startedGame();
+    assert.ok(game.submit('player-1', { card: 'IMPLEMENT', area: 'FRONTEND', injectBug: false }).ok);
+    assert.deepEqual(game.submit('player-1', { card: 'IMPLEMENT', area: 'BACKEND', injectBug: false }), {
+      ok: false,
+      error: 'このスプリントのカードはもう出しています',
+    });
+    assert.equal(game.players[0]!.hand.length, 2);
+    assert.equal(game.players[0]!.submission?.chosen.area, 'FRONTEND');
+  });
+
+  it('手札にないカードは出せない', () => {
+    const game = startedGame();
+    game.players[0]!.hand = [];
+    assert.deepEqual(game.submit('player-1', { card: 'IMPLEMENT', area: 'FRONTEND', injectBug: false }), {
+      ok: false,
+      error: 'そのカードは手札にありません',
+    });
+    assert.equal(game.players[0]!.submission, undefined);
+  });
+
+  it('始まる前は出せない', () => {
+    const game = gameWith(3);
+    assert.deepEqual(game.submit('player-1', { card: 'IMPLEMENT', area: 'FRONTEND', injectBug: false }), {
+      ok: false,
+      error: 'いまはカードを出せません',
+    });
+  });
+
+  it('参加していない人は出せない', () => {
+    const game = startedGame();
+    assert.equal(game.submit('player-9', { card: 'IMPLEMENT', area: 'FRONTEND', injectBug: false }).ok, false);
+  });
+});
+
+describe('§5.7 産業スパイ', () => {
+  function startedGame(): Game {
+    const game = gameWith(3);
+    assert.ok(game.start('player-1').ok);
+    // 乱数 0 のとき、3人目が産業スパイ
+    assert.equal(game.players[2]!.role, 'SPY');
+    return game;
+  }
+
+  it('産業スパイは、意図的なバグ混入を選べる', () => {
+    const game = startedGame();
+    assert.ok(game.submit('player-3', { card: 'IMPLEMENT', area: 'INFRA', injectBug: true }).ok);
+    assert.equal(game.players[2]!.submission?.chosen.injectBug, true);
+  });
+
+  it('産業スパイでも、選ばなくてよい', () => {
+    const game = startedGame();
+    assert.ok(game.submit('player-3', { card: 'IMPLEMENT', area: 'INFRA', injectBug: false }).ok);
+  });
+
+  it('エンジニアは意図的なバグ混入を選べず、カードも手札に残る', () => {
+    const game = startedGame();
+    assert.deepEqual(game.submit('player-1', { card: 'IMPLEMENT', area: 'INFRA', injectBug: true }), {
+      ok: false,
+      error: '意図的なバグ混入は産業スパイだけが選べます',
+    });
+    assert.equal(game.players[0]!.hand.length, 3);
+    assert.equal(game.players[0]!.submission, undefined);
   });
 });

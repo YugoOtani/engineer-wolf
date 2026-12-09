@@ -9,6 +9,8 @@ import { Hono, type Context } from 'hono';
 import { validator } from 'hono/validator';
 
 import type { ErrorResponse } from '../../../shared/api.ts';
+import { AREAS, type Area } from '../game/areas.ts';
+import { CARD_KINDS, type CardKind } from '../game/cards.ts';
 import type { GameService } from '../service/game-service.ts';
 import { errorResponse, PLAYER_ID_HEADER, TOKEN_HEADER, validateAuthHeaders } from './common.ts';
 import { streamChanges } from './sse.ts';
@@ -19,6 +21,24 @@ function validateName(value: { name?: unknown }, c: Context) {
     return c.json({ error: '名前を入力してください' } satisfies ErrorResponse, 400);
   }
   return { name: value.name };
+}
+
+// カードを出すときの本文を検証する。手札にあるか、産業スパイか、はゲームのルールなので Game.submit で確かめる
+function validateAction(value: { card?: unknown; area?: unknown; injectBug?: unknown }, c: Context) {
+  if (!isOneOf(value.card, CARD_KINDS)) {
+    return c.json({ error: '出すカードを選んでください' } satisfies ErrorResponse, 400);
+  }
+  if (!isOneOf(value.area, AREAS)) {
+    return c.json({ error: '作業する開発領域を選んでください' } satisfies ErrorResponse, 400);
+  }
+  if (typeof value.injectBug !== 'boolean') {
+    return c.json({ error: 'バグを入れるかどうかを選んでください' } satisfies ErrorResponse, 400);
+  }
+  return { card: value.card satisfies CardKind, area: value.area satisfies Area, injectBug: value.injectBug };
+}
+
+function isOneOf<T extends string>(value: unknown, choices: readonly T[]): value is T {
+  return choices.some((choice) => choice === value);
 }
 
 export function gamesRoutes(service: GameService) {
@@ -54,6 +74,15 @@ export function gamesRoutes(service: GameService) {
         const result = service.startGame(gameId, headers[PLAYER_ID_HEADER], headers[TOKEN_HEADER]);
         if (!result.ok) return errorResponse(c, result.error);
         // 役職は返さない。本人の役職は GET /private で取る
+        return c.body(null, 204);
+      })
+      // 手札からカードを1枚出し、作業対象を決める（開発フェーズ）。何を出したかは返さない
+      .post('/:gameId/actions', validator('header', validateAuthHeaders), validator('json', validateAction), (c) => {
+        const gameId = c.req.param('gameId');
+        const headers = c.req.valid('header');
+        const action = c.req.valid('json');
+        const result = service.submitAction(gameId, headers[PLAYER_ID_HEADER], headers[TOKEN_HEADER], action);
+        if (!result.ok) return errorResponse(c, result.error);
         return c.body(null, 204);
       })
       // 全員に同じ内容の状態（参加者だけが見られる）

@@ -3,7 +3,8 @@
 // ゲームを保存したら、そのゲームの変化を購読している人に「変わった」とだけ知らせる（中身は GET で取り直してもらう）。
 // 変化の購読（SSE の接続）は「画面を開いてつながっている」ことも表す。つながった人・切れた人が出たときも知らせる。
 
-import { Game, type Player } from '../game/game.ts';
+import type { Action } from '../game/cards.ts';
+import { Game, newPlayer, type Player } from '../game/game.ts';
 import { randomIds } from '../game/ids.ts';
 import { privateView, sharedView, type PrivateView, type SharedView } from '../game/view.ts';
 import type { GameStore } from '../repository/store.ts';
@@ -85,6 +86,18 @@ export class GameService {
     return result;
   }
 
+  /** 手札からカードを1枚出し、作業対象を決める（開発フェーズ） */
+  submitAction(gameId: string, playerId: string, token: string, action: Action): ServiceResult<void> {
+    const found = this.#authenticate(gameId, playerId, token);
+    if (!found.ok) return found;
+    const { game, me } = found.value;
+
+    const result = game.submit(me.id, action);
+    if (!result.ok) return err({ kind: 'REJECTED', message: result.error });
+    this.#commit(game);
+    return result;
+  }
+
   /** ゲームから抜ける（開始前だけ）。最後の1人が抜けたら、ゲームを消す */
   leaveGame(gameId: string, playerId: string, token: string): ServiceResult<void> {
     const found = this.#authenticate(gameId, playerId, token);
@@ -158,7 +171,7 @@ export class GameService {
   }
 
   #newPlayer(name: string): Player {
-    return { id: this.#ids.playerId(), name, token: this.#ids.token(), notices: [] };
+    return newPlayer(this.#ids.playerId(), name, this.#ids.token());
   }
 
   // 使用中のIDと重なったら作り直す。100回続けて重なったら諦めて undefined を返す

@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { Game } from '../../src/game/game.ts';
+import { Game, newPlayer } from '../../src/game/game.ts';
 import { GameStore } from '../../src/repository/store.ts';
 
 function newGame(id: string): Game {
-  return new Game(id, { id: 'player-1', name: 'ホスト', token: 'token-1', notices: [] }, () => 0);
+  return new Game(id, newPlayer('player-1', 'ホスト', 'token-1'), () => 0);
 }
 
 describe('GameStore', () => {
