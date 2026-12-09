@@ -10,7 +10,7 @@ type Props = Omit<ComponentProps<'input'>, 'value' | 'onChange'> & {
 
 export function TextField({ label, value, onChange, ...inputProps }: Props) {
   return (
-    <label>
+    <label className="text-field">
       {label}
       <input {...inputProps} value={value} onChange={(e) => onChange(e.target.value)} />
     </label>

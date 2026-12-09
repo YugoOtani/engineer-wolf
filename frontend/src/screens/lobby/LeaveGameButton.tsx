@@ -24,7 +24,7 @@ export function LeaveGameButton({ session, onLeave }: { session: Session; onLeav
 
   return (
     <>
-      <button type="button" onClick={leaveGame}>
+      <button type="button" className="button-quiet" onClick={leaveGame}>
         ゲームから抜ける
       </button>
       <ErrorMessage message={error} />

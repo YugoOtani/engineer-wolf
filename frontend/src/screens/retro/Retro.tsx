@@ -1,15 +1,16 @@
-// 振り返り（§9 Phase 6）。このスプリントの結果（各領域が進んだ分と、このスプリントのコミット）を見て話し合い、準備完了にする。
+// 振り返り（§9 Phase 6）。スプリントの結果（各領域の進捗と、そのスプリントのコミット）を見て話し合い、準備完了にする。
+// S1〜S4 のボタンで、前のスプリントの結果にも切り替えられる。
 // 全員がそろうとサーバーがスプリントを終え、次のスプリントの開発フェーズに進む（最終スプリントならリリース判定をして終わる）
+
+import { useState } from 'react';
 
 import type { PrivateView, SharedView } from '../../api.ts';
 import type { Session } from '../../session.ts';
-import { MyInjections } from '../game/MyInjections.tsx';
-import { MyRole } from '../game/MyRole.tsx';
-import { Notices } from '../game/Notices.tsx';
-import { ReadyButton } from './ReadyButton.tsx';
-import { ReadyStatus } from './ReadyStatus.tsx';
-import { SprintCommits } from './SprintCommits.tsx';
-import { SprintProgress } from './SprintProgress.tsx';
+import { Branches } from '../game/Branches.tsx';
+import { GameScreen } from '../game/GameScreen.tsx';
+import { ReadyForm } from './ReadyForm.tsx';
+import { sprintRows } from './sprintRows.ts';
+import { SprintLog } from './SprintLog.tsx';
 
 interface Props {
   session: Session;
@@ -17,28 +18,35 @@ interface Props {
   me: PrivateView;
   /** ゲームの状態を変えたあとに呼ぶ（取り直すため） */
   onChanged: () => void;
+  onLeave: () => void;
 }
 
-export function Retro({ session, shared, me, onChanged }: Props) {
+export function Retro({ session, shared, me, onChanged, onLeave }: Props) {
+  const [viewSprint, setViewSprint] = useState(shared.sprint);
   const ready = shared.players.find((p) => p.id === session.playerId)?.ready ?? false;
+  const readyCount = shared.players.filter((p) => p.ready).length;
+
   return (
-    <>
-      <p>ゲームID: {shared.gameId}</p>
-      <p>
-        スプリント {shared.sprint} / {shared.sprintCount}・振り返り
-      </p>
-      <MyRole role={me.role} />
-      <MyInjections ids={me.injectedCommitIds} commits={shared.commits} />
-      <Notices notices={me.notices} />
-      <SprintProgress areas={shared.areas} progress={shared.progress} sprint={shared.sprint} />
-      <SprintCommits commits={shared.commits} players={shared.players} sprint={shared.sprint} />
-      <ReadyButton
+    <GameScreen
+      shared={shared}
+      me={me}
+      phaseLabel="振り返り"
+      status={
+        <>
+          準備 <b>{readyCount}/{shared.players.length}</b>
+        </>
+      }
+      onLeave={onLeave}
+    >
+      <Branches rows={sprintRows(shared.areas, shared.progress, viewSprint)} />
+      <SprintLog shared={shared} myId={session.playerId} sprint={viewSprint} onSelectSprint={setViewSprint} />
+      <div className="screen-spacer" />
+      <ReadyForm
         session={session}
         ready={ready}
-        isLastSprint={shared.sprint === shared.sprintCount}
+        players={shared.players}
         onChanged={onChanged}
       />
-      <ReadyStatus players={shared.players} myId={session.playerId} />
-    </>
+    </GameScreen>
   );
 }

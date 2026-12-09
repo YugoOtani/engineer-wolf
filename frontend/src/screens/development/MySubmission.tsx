@@ -1,15 +1,25 @@
-// このスプリントに自分が出したカードと作業対象。本人にだけ見える
+// このスプリントに自分が出したカードと作業対象。本人にだけ見える。ほかの人がそろうのを待つ
 
-import type { PrivateView } from '../../api.ts';
-import { AREA_LABELS, CARD_LABELS } from '../../labels.ts';
+import type { PrivateView, SharedView } from '../../api.ts';
+import { Dock } from '../../components/Dock.tsx';
+import { ReviewList } from '../../components/ReviewList.tsx';
+import { PendingPlayers } from '../game/PendingPlayers.tsx';
+import { reviewItems } from './reviewItems.ts';
 
-export function MySubmission({ submission }: { submission: NonNullable<PrivateView['submission']> }) {
+interface Props {
+  submission: NonNullable<PrivateView['submission']>;
+  players: SharedView['players'];
+}
+
+export function MySubmission({ submission, players }: Props) {
   return (
-    <p>
-      出したカード: {CARD_LABELS[submission.card]}（{AREA_LABELS[submission.area]}）
-      {submission.injectBug && '・バグを入れる'}
-      <br />
-      全員がそろうのを待っています
-    </p>
+    <Dock label="提出したカード" done>
+      <h2 className="dock-title">
+        <span className="dock-check">✔</span> 提出しました
+      </h2>
+      {/* 仕込み（意図的なバグ混入）は出さない。のぞき見されても、エンジニアの画面と見分けが付かないようにする */}
+      <ReviewList items={reviewItems(submission, false)} />
+      <PendingPlayers players={players} isDone={(p) => p.submitted} />
+    </Dock>
   );
 }

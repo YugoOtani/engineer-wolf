@@ -34,14 +34,14 @@ export function ResumeGameButton({ session, onEnter }: Props) {
   }
 
   return (
-    <>
+    <div className="screen-bottom">
       {!gone && (
-        <button type="button" onClick={resume}>
+        <button type="button" className="button-secondary" onClick={resume}>
           ゲーム {session.gameId} に戻る
         </button>
       )}
       <ErrorMessage message={error} />
-    </>
+    </div>
   );
 }
 

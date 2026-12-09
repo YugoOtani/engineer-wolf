@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 
+import { Panel } from '../../components/Panel.tsx';
 import { TextField } from '../../components/TextField.tsx';
 import { loadLastSession, type Session } from '../../session.ts';
 import { CreateGameForm } from './CreateGameForm.tsx';
@@ -14,11 +15,18 @@ export function Entrance({ onEnter }: { onEnter: (session: Session) => void }) {
   const [lastSession] = useState(loadLastSession);
 
   return (
-    <>
+    <div className="screen">
+      <h1 className="brand">エンジニア人狼</h1>
       {lastSession !== null && <ResumeGameButton session={lastSession} onEnter={onEnter} />}
-      <TextField label="名前" value={name} onChange={setName} />
-      <CreateGameForm name={name} onEnter={onEnter} />
-      <JoinGameForm name={name} onEnter={onEnter} />
-    </>
+      <Panel>
+        <TextField label="名前" value={name} onChange={setName} autoComplete="nickname" />
+      </Panel>
+      <Panel>
+        <CreateGameForm name={name} onEnter={onEnter} />
+      </Panel>
+      <Panel>
+        <JoinGameForm name={name} onEnter={onEnter} />
+      </Panel>
+    </div>
   );
 }

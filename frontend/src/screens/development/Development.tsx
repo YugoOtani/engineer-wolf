@@ -1,16 +1,19 @@
-// 開発フェーズ（§9 Phase 4）。進捗とコミット履歴を見ながら、手札からカードを1枚出す。
+// 開発フェーズ（§9 Phase 4）。進捗とコミット履歴を見ながら、下の質問に答えてカードを1枚出す。
+// 選んでいる途中の行動（下書き）はここで持ち、出し先に出したあとの進捗の見込みをブランチに重ねる。
 // 全員が出すとサーバーが CI/CD を処理し、振り返り（Retro）に進む
 
+import { useState } from 'react';
+
 import type { PrivateView, SharedView } from '../../api.ts';
+import { Panel } from '../../components/Panel.tsx';
 import type { Session } from '../../session.ts';
-import { MyInjections } from '../game/MyInjections.tsx';
-import { MyRole } from '../game/MyRole.tsx';
-import { Notices } from '../game/Notices.tsx';
+import { Branches } from '../game/Branches.tsx';
+import { CommitGraph } from '../game/CommitGraph.tsx';
+import { GameScreen } from '../game/GameScreen.tsx';
 import { ActionForm } from './ActionForm.tsx';
-import { AreaProgress } from './AreaProgress.tsx';
-import { CommitLog } from './CommitLog.tsx';
+import { EMPTY_DRAFT, type Draft } from './draft.ts';
 import { MySubmission } from './MySubmission.tsx';
-import { SubmissionStatus } from './SubmissionStatus.tsx';
+import { previewRows } from './previewRows.ts';
 
 interface Props {
   session: Session;
@@ -18,32 +21,50 @@ interface Props {
   me: PrivateView;
   /** ゲームの状態を変えたあとに呼ぶ（取り直すため） */
   onChanged: () => void;
+  onLeave: () => void;
 }
 
-export function Development({ session, shared, me, onChanged }: Props) {
+export function Development({ session, shared, me, onChanged, onLeave }: Props) {
+  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
+  const submittedCount = shared.players.filter((p) => p.submitted).length;
+
   return (
-    <>
-      <p>ゲームID: {shared.gameId}</p>
-      <p>
-        スプリント {shared.sprint} / {shared.sprintCount}・開発フェーズ
-      </p>
-      <MyRole role={me.role} />
-      <MyInjections ids={me.injectedCommitIds} commits={shared.commits} />
-      <Notices notices={me.notices} />
-      <AreaProgress areas={shared.areas} />
+    <GameScreen
+      shared={shared}
+      me={me}
+      phaseLabel="開発"
+      status={
+        <>
+          提出 <b>{submittedCount}/{shared.players.length}</b>
+        </>
+      }
+      onLeave={onLeave}
+    >
+      <Branches rows={previewRows(shared.areas, me.submission ?? draft)} />
+      {shared.commits.length > 0 && (
+        <Panel title="コミット履歴">
+          <CommitGraph
+            commits={[...shared.commits].reverse()}
+            areas={shared.areas}
+            players={shared.players}
+            myId={session.playerId}
+          />
+        </Panel>
+      )}
+      <div className="screen-spacer" />
       {me.submission === null ? (
         <ActionForm
           session={session}
           hand={me.hand}
           areas={shared.areas}
           isSpy={me.role === 'SPY'}
+          draft={draft}
+          onDraftChange={setDraft}
           onSubmitted={onChanged}
         />
       ) : (
-        <MySubmission submission={me.submission} />
+        <MySubmission submission={me.submission} players={shared.players} />
       )}
-      <SubmissionStatus players={shared.players} myId={session.playerId} />
-      <CommitLog commits={shared.commits} players={shared.players} />
-    </>
+    </GameScreen>
   );
 }

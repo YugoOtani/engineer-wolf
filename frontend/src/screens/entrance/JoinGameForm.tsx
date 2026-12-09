@@ -27,7 +27,7 @@ export function JoinGameForm({ name, onEnter }: Props) {
   }
 
   return (
-    <form onSubmit={joinGame}>
+    <form className="form" onSubmit={joinGame}>
       {/* ゲームIDは大文字だけなので、小文字で打っても大文字にする */}
       <TextField
         label="ゲームID"
@@ -36,7 +36,9 @@ export function JoinGameForm({ name, onEnter }: Props) {
         autoCapitalize="characters"
         autoComplete="off"
       />
-      <button type="submit">参加する</button>
+      <button type="submit" className="button-secondary">
+        参加する
+      </button>
       <ErrorMessage message={error} />
     </form>
   );

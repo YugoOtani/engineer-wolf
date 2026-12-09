@@ -2,5 +2,9 @@
 
 export function ErrorMessage({ message }: { message: string | null }) {
   if (message === null) return null;
-  return <p role="alert">{message}</p>;
+  return (
+    <p className="error" role="alert">
+      {message}
+    </p>
+  );
 }

@@ -24,7 +24,7 @@ export function StartGameButton({ session, onStarted }: { session: Session; onSt
 
   return (
     <>
-      <button type="button" onClick={startGame}>
+      <button type="button" className="button-primary" onClick={startGame}>
         ゲームを始める
       </button>
       <ErrorMessage message={error} />

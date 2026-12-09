@@ -49,9 +49,11 @@ frontend/src/api.ts                API のクライアント（hc）と、認証
 frontend/src/session.ts            参加中のゲームの情報（Session）の保存と読み出し。タブごとの分（sessionStorage）と、最後に入ったゲーム（localStorage）
 frontend/src/sse.ts                SSE の本文を読む（readEvents）。ヘッダーで本人を確かめるため EventSource は使わない
 frontend/src/App.tsx               画面の切り替えだけ
-frontend/src/screens/<画面>/       画面と、その画面だけで使う部品（entrance/: 作成・参加・最後に入ったゲームに戻る、game/: 参加中のゲームの状態を取って画面を切り替える・どのフェーズでも出す自分の役職と通知と意図的にバグを入れたコミット、lobby/: 開始前の待合室と抜けるボタン、development/: 開発フェーズの進捗・カードの提出・コミット履歴、retro/: スプリントの結果（進んだ分とこのスプリントのコミット）と準備完了、result/: リリース判定の結果と、終わったあとに公開する役職とバグの履歴）
-frontend/src/labels.ts             役職・陣営・開発領域・カードの画面上の名前
-frontend/src/components/           ゲームや API を知らない汎用の部品（TextField、ErrorMessage、Loading）
+frontend/src/screens/<画面>/       画面と、その画面だけで使う部品（entrance/: 作成・参加・最後に入ったゲームに戻る、lobby/: 開始前の待合室と抜けるボタン、game/: 参加中のゲームの状態を取って画面を切り替える・ゲーム中の画面の枠（見出し、フェーズの並び、鍵ボタンで開く自分だけの情報）・ブランチ風の進捗とコミットグラフ、development/: 開発フェーズでカードを出す質問（アクション→出し先→仕込み→提出）、retro/: スプリントごとの結果（S1〜で切り替え）と準備完了、result/: リリース判定の結果と、終わったあとに公開する役職とバグの履歴）
+frontend/src/labels.ts             役職・陣営・開発領域・カードの画面上の名前と説明
+frontend/src/commitText.ts         コミットを git 風に見せる文字列（番号から作る7桁のハッシュ、feat(frontend): 通常実装 +1 のようなメッセージ）
+frontend/src/styles.css            画面全体の見た目（UI案 https://claude.ai/artifact/XzEfqGP6FSnwUE8F7PEH1L の「各フェーズ画面」に合わせる）。index.html から読む
+frontend/src/components/           ゲームや API を知らない汎用の部品（TextField、ErrorMessage、Loading、Panel、OptionList、QuestionTabs、ReviewList）
 frontend/vite.config.ts            開発サーバーの設定（/api を backend へ中継）
 shared/api.ts                      frontend と backend で共有する型
 ```

@@ -25,8 +25,10 @@ export function CreateGameForm({ name, onEnter }: Props) {
   }
 
   return (
-    <form onSubmit={createGame}>
-      <button type="submit">ゲームを作る</button>
+    <form className="form" onSubmit={createGame}>
+      <button type="submit" className="button-primary">
+        ゲームを作る
+      </button>
       <ErrorMessage message={error} />
     </form>
   );

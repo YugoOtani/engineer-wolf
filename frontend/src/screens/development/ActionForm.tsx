@@ -1,37 +1,52 @@
-// 手札からカードを1枚選び、作業する開発領域を決めて出す（§9 Phase 4）。
-// 産業スパイには、意図的にバグを入れるかの選択も出す（§5.7）。出したら onSubmitted を呼び、状態を取り直してもらう
+// カードを出すための質問（§9 Phase 4）。アクション → 出し先 →（産業スパイだけ）仕込み → 提出 の順に1つずつ聞く。
+// 答えると次の質問へ進み、上の見出しで前の質問に戻れる。出したら onSubmitted を呼び、状態を取り直してもらう
 
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 
 import { api, authHeaders, type PrivateView, type SharedView } from '../../api.ts';
+import { Dock } from '../../components/Dock.tsx';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
+import { QuestionTabs } from '../../components/QuestionTabs.tsx';
 import type { Session } from '../../session.ts';
-import { AREA_LABELS, CARD_LABELS } from '../../labels.ts';
-
-type Area = SharedView['areas'][number]['area'];
-type CardKind = PrivateView['hand'][number];
+import { AreaQuestion } from './AreaQuestion.tsx';
+import { CardQuestion } from './CardQuestion.tsx';
+import type { Draft } from './draft.ts';
+import { InjectQuestion } from './InjectQuestion.tsx';
+import { questionTabs, type Step } from './questionTabs.ts';
+import { SubmitQuestion } from './SubmitQuestion.tsx';
 
 interface Props {
   session: Session;
   hand: PrivateView['hand'];
   areas: SharedView['areas'];
   isSpy: boolean;
+  draft: Draft;
+  onDraftChange: (draft: Draft) => void;
   onSubmitted: () => void;
 }
 
-export function ActionForm({ session, hand, areas, isSpy, onSubmitted }: Props) {
-  const [card, setCard] = useState<CardKind | null>(null);
-  const [area, setArea] = useState<Area | null>(null);
-  const [injectBug, setInjectBug] = useState(false);
+export function ActionForm({ session, hand, areas, isSpy, draft, onDraftChange, onSubmitted }: Props) {
+  const [step, setStep] = useState<Step>('card');
   const [error, setError] = useState<string | null>(null);
+  const tabs = questionTabs(draft, isSpy);
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    if (card === null || area === null) return;
+  /** 答えを下書きに入れ、次の質問へ進む */
+  function answer(next: Partial<Draft>) {
+    onDraftChange({ ...draft, ...next });
+    setStep(tabs[tabs.findIndex((t) => t.key === step) + 1]?.key ?? 'submit');
+  }
+
+  function restart() {
+    onDraftChange({ card: null, area: null, injectBug: null });
+    setStep('card');
+  }
+
+  async function submit() {
+    if (draft.card === null || draft.area === null) return;
     const res = await api.games[':gameId'].actions.$post({
       param: { gameId: session.gameId },
       header: authHeaders(session),
-      json: { card, area, injectBug },
+      json: { card: draft.card, area: draft.area, injectBug: draft.injectBug ?? false },
     });
     if (!res.ok) {
       setError((await res.json()).error);
@@ -42,42 +57,14 @@ export function ActionForm({ session, hand, areas, isSpy, onSubmitted }: Props) 
   }
 
   return (
-    <form onSubmit={submit}>
-      <fieldset>
-        <legend>手札</legend>
-        {countByKind(hand).map(([kind, count]) => (
-          <label key={kind}>
-            <input type="radio" name="card" checked={card === kind} onChange={() => setCard(kind)} />
-            {CARD_LABELS[kind]} ×{count}
-          </label>
-        ))}
-      </fieldset>
-      <fieldset>
-        <legend>作業する開発領域</legend>
-        {areas.map((a) => (
-          <label key={a.area}>
-            <input type="radio" name="area" checked={area === a.area} onChange={() => setArea(a.area)} />
-            {AREA_LABELS[a.area]}
-          </label>
-        ))}
-      </fieldset>
-      {isSpy && (
-        <label>
-          <input type="checkbox" checked={injectBug} onChange={(e) => setInjectBug(e.target.checked)} />
-          意図的にバグを入れる
-        </label>
+    <Dock label="カードを出す" header={<QuestionTabs tabs={tabs} current={step} onSelect={setStep} />}>
+      {step === 'card' && <CardQuestion hand={hand} selected={draft.card} onSelect={(card) => answer({ card })} />}
+      {step === 'area' && (
+        <AreaQuestion areas={areas} selected={draft.area} onSelect={(area) => answer({ area })} />
       )}
-      <button type="submit" disabled={card === null || area === null}>
-        このカードを出す
-      </button>
+      {step === 'inject' && <InjectQuestion selected={draft.injectBug} onSelect={(injectBug) => answer({ injectBug })} />}
+      {step === 'submit' && <SubmitQuestion draft={draft} isSpy={isSpy} onSubmit={submit} onRestart={restart} />}
       <ErrorMessage message={error} />
-    </form>
+    </Dock>
   );
-}
-
-/** 手札を種類ごとにまとめ、枚数を数える。同じ種類のカードは区別しないので、1つの選択肢にする */
-function countByKind(hand: readonly CardKind[]): [CardKind, number][] {
-  const counts = new Map<CardKind, number>();
-  for (const kind of hand) counts.set(kind, (counts.get(kind) ?? 0) + 1);
-  return [...counts];
 }

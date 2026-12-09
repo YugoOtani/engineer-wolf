@@ -1,6 +1,7 @@
 // 参加者の一覧（参加した順）。ホストと自分、画面を開いていない人に印を付ける
 
 import type { SharedView } from '../../api.ts';
+import { Panel } from '../../components/Panel.tsx';
 
 interface Props {
   players: SharedView['players'];
@@ -10,18 +11,18 @@ interface Props {
 
 export function PlayerList({ players, hostId, myId }: Props) {
   return (
-    <>
-      <p>参加者（{players.length}人）</p>
-      <ul>
+    <Panel title="参加者">
+      <ul className="player-list">
         {players.map((p) => (
-          <li key={p.id}>
-            {p.name}
-            {p.id === hostId && '（ホスト）'}
-            {p.id === myId && '（あなた）'}
-            {!p.connected && '（オフライン）'}
+          <li key={p.id} className="player-row">
+            <span>{p.id === myId ? `${p.name}（あなた）` : p.name}</span>
+            <span className="player-tags">
+              {p.id === hostId && <span className="player-tag-host">ホスト</span>}
+              {!p.connected && <span className="player-tag-offline">オフライン</span>}
+            </span>
           </li>
         ))}
       </ul>
-    </>
+    </Panel>
   );
 }
