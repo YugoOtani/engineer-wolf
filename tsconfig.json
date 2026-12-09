@@ -1,0 +1,16 @@
+{
+  // サーバーとテスト用。Node.js が .ts を直接実行するので、tsc は型チェックだけに使う（noEmit）
+  "compilerOptions": {
+    "target": "esnext",
+    "module": "nodenext",
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    // Node.js が型を消すだけで実行できる書き方に限定する（enum などを使わない）
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "types": ["node"],
+    "skipLibCheck": true
+  },
+  "include": ["src", "test"]
+}

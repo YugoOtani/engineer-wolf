@@ -1,0 +1,306 @@
+/* 動作確認用の最低限の見た目。デザインは未着手 */
+
+:root {
+  --border: #d0d5dd;
+  --muted: #667085;
+  --accent: #2563eb;
+  --done: #16a34a;
+  --danger: #dc2626;
+  --shared-bg: #eef4ff;
+  font-family: system-ui, sans-serif;
+  font-size: 14px;
+  color: #1d2939;
+  background: #f2f4f7;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  padding: 0 12px 12px;
+}
+
+/* ───────────── 上部のツールバー ───────────── */
+
+.toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  padding: 12px 16px;
+  background: #fff;
+  border-bottom: 1px solid var(--border);
+}
+
+.toolbar h1 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.toolbar h1 small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: normal;
+}
+
+.toolbar form,
+.toolbar .helpers {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.toolbar input[type='number'] {
+  width: 4em;
+}
+
+#message {
+  margin: 0;
+  color: var(--muted);
+}
+
+/* 「共有ボード」「個人エリア」の見出し */
+.area-title {
+  margin: 16px 0 8px;
+  font-size: 15px;
+}
+
+.area-title small {
+  margin-left: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: normal;
+}
+
+.note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* ───────────── 共有ボード ───────────── */
+
+/* 左: 状況・進捗・参加者 ／ 右: コミットログ */
+.shared-board {
+  display: grid;
+  grid-template-columns: minmax(360px, 1fr) minmax(360px, 1fr);
+  gap: 16px;
+  padding: 12px;
+  background: var(--shared-bg);
+  border: 1px solid #b2ccff;
+  border-radius: 8px;
+}
+
+.board-main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.shared-board p {
+  margin: 0;
+}
+
+.status {
+  font-size: 15px;
+}
+
+.result {
+  padding: 8px;
+  font-weight: bold;
+  border-radius: 4px;
+}
+
+.winner-company .result {
+  background: #dcfce7;
+}
+
+.winner-spy .result {
+  background: #fee2e2;
+}
+
+.areas {
+  border-collapse: collapse;
+  background: #fff;
+}
+
+.areas th,
+.areas td {
+  padding: 4px 8px;
+  white-space: nowrap;
+  text-align: left;
+  border-bottom: 1px solid #eaecf0;
+}
+
+.areas progress {
+  width: 100px;
+}
+
+.players {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.players span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.players ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.players li {
+  padding: 2px 8px;
+  font-size: 12px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+/* 提出済み・準備完了の人 */
+.players li.done {
+  color: var(--done);
+  border-color: var(--done);
+}
+
+.players li.done::before {
+  content: '✓ ';
+}
+
+.log h3 {
+  margin: 0 0 4px;
+  font-size: 13px;
+}
+
+.log ol {
+  max-height: 220px;
+  margin: 0;
+  padding: 4px 8px;
+  overflow-y: auto;
+  font-size: 12px;
+  list-style: none;
+  background: #fff;
+  border-radius: 4px;
+}
+
+/* 今のスプリントのコミット */
+.log li.current {
+  font-weight: bold;
+}
+
+/* ───────────── 個人エリア ───────────── */
+
+#screens {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 12px;
+}
+
+.player-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.player-screen h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.player-screen h2 small {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: normal;
+}
+
+.player-screen p {
+  margin: 0;
+}
+
+.role {
+  color: var(--muted);
+}
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  padding: 8px;
+  background: #f8fafc;
+  border-radius: 4px;
+}
+
+.controls .cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.controls select {
+  max-width: 260px;
+}
+
+.controls button {
+  padding: 4px 12px;
+}
+
+.sabotage {
+  color: var(--danger);
+}
+
+.error {
+  color: var(--danger);
+}
+
+.hand {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.hand span {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.hand ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hand li {
+  padding: 2px 6px;
+  white-space: nowrap;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+}
+
+/* 本人だけが知っている事実 */
+.secret {
+  padding: 4px 8px;
+  font-size: 12px;
+  color: var(--danger);
+  background: #fef2f2;
+  border-radius: 4px;
+}

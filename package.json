@@ -1,0 +1,20 @@
+{
+  "name": "engineer-wolf",
+  "version": "0.1.0",
+  "private": true,
+  "description": "エンジニア人狼の雛形（ローカル動作確認用）",
+  "type": "module",
+  "scripts": {
+    "build:client": "tsc -p client",
+    "start": "npm run build:client && node src/server.ts",
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc -p . && tsc -p client --noEmit"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  }
+}
