@@ -10,6 +10,7 @@ Node.js 22.18 以上が必要です（backend の `.ts` をビルドせずに直
 npm install
 npm start        # frontend をビルドしてから backend を起動 → http://localhost:3000
 npm run typecheck
+npm test         # ゲームのロジックのテスト（node:test）
 ```
 
 開発中は2つのターミナルで起動します。画面は保存するとすぐ反映され、`/api` は Vite が backend へ中継します。
@@ -24,7 +25,9 @@ npm run dev -w frontend   # http://localhost:5173 ← こちらを開く
 ```
 backend/src/app.ts       API のルート定義（Hono）。実行環境に依存するものは置かない
 backend/src/server.ts    Node.js で起動する入口。API と frontend/dist/ を配信する
-backend/src/game/game.ts ゲームの本体（今は仮）
+backend/src/game/game.ts ゲームの本体（Game クラス）。HTTP のことは知らない
+backend/src/game/store.ts ゲームをメモリ上に持つ（サーバー1台が前提）
+backend/src/game/ids.ts  ゲームID、プレイヤーID、トークンの作り方（テストでは差し替える）
 frontend/src/api.ts      API のクライアント（hc）。型は app.ts の AppType から決まる
 frontend/src/App.tsx     画面（React）
 frontend/vite.config.ts  開発サーバーの設定（/api を backend へ中継）
@@ -38,4 +41,4 @@ API のリクエストとレスポンスの型は `app.ts` に書いたルート
 
 | メソッド | パス | 内容 |
 |---|---|---|
-| POST | `/api/games` | ゲームを作る `{ name }` → `{ gameId }` |
+| POST | `/api/games` | ゲームを作る `{ name }` → `{ gameId, playerId, token }`。作った人がホストになる |

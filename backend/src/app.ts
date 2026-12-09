@@ -7,7 +7,9 @@ import { HTTPException } from 'hono/http-exception';
 import { validator } from 'hono/validator';
 
 import type { ErrorResponse } from '../../shared/api.ts';
-import { createGame } from './game/game.ts';
+import { GameStore } from './game/store.ts';
+
+const store = new GameStore();
 
 // POST /games の本文を検証する。value の型がそのまま hc 側のリクエストの型になる
 function validateCreateGame(value: { name?: unknown }, c: Context) {
@@ -19,9 +21,11 @@ function validateCreateGame(value: { name?: unknown }, c: Context) {
 
 export const app = new Hono()
   .basePath('/api')
-  .post('/games', validator('json', validateCreateGame), (c) =>
-    c.json(createGame(c.req.valid('json').name), 200),
-  );
+  .post('/games', validator('json', validateCreateGame), (c) => {
+    const result = store.createGame(c.req.valid('json').name);
+    if (!result.ok) return c.json({ error: result.error } satisfies ErrorResponse, 500);
+    return c.json(result.value, 200);
+  });
 
 // /api/ の下で、どのルートにも当たらなかったもの。
 // notFound() は、この app を server.ts で別の app に組み込むと使われないので、全部を受けるルートで返す
