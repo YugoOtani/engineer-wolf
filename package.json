@@ -11,7 +11,6 @@
   "scripts": {
     "build": "npm run build -w frontend",
     "start": "npm run build && npm start -w backend",
-    "test": "npm test -w backend",
     "typecheck": "npm run typecheck --workspaces"
   },
   "engines": {

@@ -3,30 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>エンジニア人狼（動作確認用）</title>
-  <link rel="stylesheet" href="/style.css">
+  <title>エンジニア人狼</title>
   <!-- frontend/src/*.ts を tsc で変換したもの（npm run build -w frontend） -->
   <script type="module" src="/build/frontend/src/main.js"></script>
 </head>
 <body>
-  <header class="toolbar">
-    <h1>エンジニア人狼 <small>動作確認用：全プレイヤー分を1画面に表示</small></h1>
-    <form id="new-game">
-      <label>人数 <input type="number" name="playerCount" value="6" min="4" max="10"></label>
-      <label>スプリント数 <input type="number" name="sprintCount" value="8" min="1" max="20"></label>
-      <button type="submit">新しいゲームを始める</button>
-    </form>
-    <div class="helpers">
-      <button type="button" id="all-ready">全員 準備完了</button>
-      <button type="button" id="auto-submit">未提出の全員がランダムに提出</button>
-    </div>
-    <p id="message" role="status"></p>
-  </header>
-  <main>
-    <h2 class="area-title">共有ボード <small>全員に同じ内容が見える</small></h2>
-    <section id="shared"></section>
-    <h2 class="area-title">個人エリア <small>それぞれ本人にしか見えない（本番ではスマホ1台ずつ）</small></h2>
-    <div id="screens"></div>
-  </main>
+  <button type="button" id="create">ゲームを作る</button>
+  <pre id="output"></pre>
 </body>
 </html>
