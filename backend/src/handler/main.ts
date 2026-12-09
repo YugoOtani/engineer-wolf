@@ -7,12 +7,14 @@ import { HTTPException } from 'hono/http-exception';
 
 import type { ErrorResponse } from '../../../shared/api.ts';
 import type { GameService } from '../service/game-service.ts';
+import { noStore } from './common.ts';
 import { gamesRoutes } from './games.ts';
 
 /** API の app を作る。service は外から渡す（テストでは ID と乱数を固定した service を渡す） */
 export function createApp(service: GameService) {
   const app = new Hono()
     .basePath('/api')
+    .use(noStore)
     .route('/games', gamesRoutes(service));
 
   // /api/ の下で、どのルートにも当たらなかったもの。

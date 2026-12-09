@@ -2,7 +2,7 @@
 // 本文の検証はルートごとの仕様なので、各リソースのファイル（games.ts など）に書く。
 // 実行環境（Node.js、Bun、Workers など）に依存するものは置かないこと。
 
-import type { Context } from 'hono';
+import type { Context, MiddlewareHandler } from 'hono';
 
 import type { ErrorResponse } from '../../../shared/api.ts';
 import type { ServiceError } from '../service/game-service.ts';
@@ -33,3 +33,15 @@ const ERROR_STATUS = {
 export function errorResponse(c: Context, error: ServiceError) {
   return c.json({ error: error.message } satisfies ErrorResponse, ERROR_STATUS[error.kind]);
 }
+
+/**
+ * API の応答をブラウザや途中の中継にキャッシュさせない。
+ * - 個人データ（GET /private）は URL が全員同じで、本人はヘッダーで分けている。途中の中継やブラウザのキャッシュに残ると、ほかの人に見えるおそれがある
+ * - ブラウザは、同じ URL への GET が通信中だと、キャッシュに使えるかを見るために次の GET を待たせることがある。
+ *   SSE（GET /events）は応答が終わらないので、同じゲームの2人目以降の接続が止まってしまう
+ * streamSSE は自分で Cache-Control を付けるので、ハンドラが応答を作ったあとで上書きする
+ */
+export const noStore: MiddlewareHandler = async (c, next) => {
+  await next();
+  c.header('Cache-Control', 'no-store');
+};

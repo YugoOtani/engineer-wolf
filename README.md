@@ -25,7 +25,7 @@ npm run dev -w frontend   # http://localhost:5173 ← こちらを開く
 ```
 backend/src/handler/main.ts        API の入口（Hono）。リソースごとのルートを app.route() でつなぐ。実行環境に依存するものは置かない
 backend/src/handler/games.ts       /api/games の下のルートとハンドラ、本文の検証
-backend/src/handler/common.ts      リソースをまたいで使うもの（認証ヘッダーの検証、エラー応答）
+backend/src/handler/common.ts      リソースをまたいで使うもの（認証ヘッダーの検証、エラー応答、キャッシュさせないミドルウェア）
 backend/src/main.ts                Node.js で起動する入口。API と frontend/dist/ を配信する
 backend/src/game/game.ts           ゲームの本体（Game クラス）。参加・本人の確認・開始。HTTP のことは知らない
 backend/src/game/roles.ts          役職と、その割り当て（§4）
@@ -65,6 +65,8 @@ API のリクエストとレスポンスの型は `handler/` に書いたルー�
 | GET | `/api/games/:gameId/events` | 状態が変わったことを SSE で知らせる（参加者だけ）。`event: changed` を送り、中身は載せない。つないだ直後にも1回送る。25秒ごとにコメント（`: keep-alive`）を送る |
 
 画面は `/events` につなぎっぱなしにし、`changed` が届くたびに `/shared` と `/private` を取り直します。切れたら1秒から30秒まで間隔を延ばしながらつなぎ直します（401・404 のときはつなぎ直さない）。
+
+API の応答にはすべて `Cache-Control: no-store` を付け、画面からの通信も `cache: 'no-store'` にしています。ブラウザは、同じ URL への GET が通信中だと次の GET をキャッシュのために待たせることがあり、終わらない `/events` があると同じゲームの2人目以降が止まってしまうためです（個人データをキャッシュに残さないためでもあります）。
 
 本人の確認が要る API には、ヘッダー `X-Player-Id` と `X-Player-Token` を付けます（GET でも同じ形で送れるように、本文ではなくヘッダーにしています）。
 エラーは `{ error }` で、ゲームがない 404、本人を確かめられない 401、ルール上できない操作は 400 です。
