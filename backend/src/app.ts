@@ -25,15 +25,15 @@ export const app = new Hono()
 
 // /api/ の下で、どのルートにも当たらなかったもの。
 // notFound() は、この app を server.ts で別の app に組み込むと使われないので、全部を受けるルートで返す
-app.all('*', (c) => c.json<ErrorResponse>({ error: 'Not Found' }, 404));
+app.all('*', (c) => c.json({ error: 'Not Found' } satisfies ErrorResponse, 404));
 
 app.onError((error, c) => {
   if (error instanceof HTTPException) {
     // JSON が壊れているときなど、Hono が投げる 4xx
-    return c.json<ErrorResponse>({ error: error.message }, error.status);
+    return c.json({ error: error.message } satisfies ErrorResponse, error.status);
   }
   console.error(error);
-  return c.json<ErrorResponse>({ error: 'サーバーでエラーが起きました' }, 500);
+  return c.json({ error: 'サーバーでエラーが起きました' } satisfies ErrorResponse, 500);
 });
 
 export type AppType = typeof app;
