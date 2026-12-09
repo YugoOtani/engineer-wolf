@@ -1,4 +1,4 @@
-// 参加者の一覧（参加した順）。ホストと自分に印を付ける
+// 参加者の一覧（参加した順）。ホストと自分、画面を開いていない人に印を付ける
 
 import type { SharedView } from '../../api.ts';
 
@@ -18,6 +18,7 @@ export function PlayerList({ players, hostId, myId }: Props) {
             {p.name}
             {p.id === hostId && '（ホスト）'}
             {p.id === myId && '（あなた）'}
+            {!p.connected && '（オフライン）'}
           </li>
         ))}
       </ul>

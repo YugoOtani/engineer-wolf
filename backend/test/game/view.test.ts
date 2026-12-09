@@ -29,37 +29,48 @@ function assertNotIncluded(view: unknown, secrets: string[]) {
 
 const ROLES = ['ENGINEER', 'SPY'];
 
+/** だれもつながっていない */
+const NONE: ReadonlySet<string> = new Set();
+
 describe('§10 情報の公開範囲', () => {
   describe('共有データ（全員に同じ内容）', () => {
     it('ゲームID、進行段階、ホスト、参加した順の参加者の名前が見える', () => {
-      assert.deepEqual(sharedView(gameWith(2)), {
+      assert.deepEqual(sharedView(gameWith(2), NONE), {
         gameId: 'ABC234',
         phase: 'LOBBY',
         hostId: 'player-1',
         players: [
-          { id: 'player-1', name: 'プレイヤー1' },
-          { id: 'player-2', name: 'プレイヤー2' },
+          { id: 'player-1', name: 'プレイヤー1', connected: false },
+          { id: 'player-2', name: 'プレイヤー2', connected: false },
         ],
       });
     });
 
+    it('いまつながっている人には connected が付く', () => {
+      const view = sharedView(gameWith(3), new Set(['player-1', 'player-3']));
+      assert.deepEqual(
+        view.players.map((p) => p.connected),
+        [true, false, true],
+      );
+    });
+
     it('始まったら進行段階が開発フェーズになる', () => {
-      assert.equal(sharedView(startedGame(3)).phase, 'DEVELOPMENT');
+      assert.equal(sharedView(startedGame(3), NONE).phase, 'DEVELOPMENT');
     });
 
     it('誰の token も含まない', () => {
       const game = startedGame(3);
-      assertNotIncluded(sharedView(game), game.players.map((p) => p.token));
+      assertNotIncluded(sharedView(game, NONE), game.players.map((p) => p.token));
     });
 
     it('始まったあとも、誰の役職も含まない', () => {
-      assertNotIncluded(sharedView(startedGame(6)), ROLES);
+      assertNotIncluded(sharedView(startedGame(6), NONE), ROLES);
     });
 
     it('本人宛ての通知を含まない', () => {
       const game = startedGame(3);
       game.players[1]!.notices.push({ message: '秘密の通知' });
-      assertNotIncluded(sharedView(game), ['秘密の通知']);
+      assertNotIncluded(sharedView(game, NONE), ['秘密の通知']);
     });
   });
 

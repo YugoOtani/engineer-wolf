@@ -1,7 +1,8 @@
 // 何を誰に見せるかを決める（§10）。レスポンスに出すゲームの状態は、必ずここを通す。
 // ほかの場所でレスポンス用にデータを加工しないこと。
 //
-// - sharedView: 全員に同じ内容。「誰が見ているか」を受け取らないので、個人データが紛れ込む余地がない
+// - sharedView: 全員に同じ内容。「誰が見ているか」を受け取らないので、個人データが紛れ込む余地がない。
+//   いまつながっている人（connected）はゲームの状態ではないので、外から受け取る
 // - privateView: 本人だけに見せる内容
 //
 // どちらも Game や Player をそのまま広げず（{ ...player } としない）、出す項目を1つずつ書く。
@@ -13,6 +14,8 @@ import type { Role } from './roles.ts';
 export interface SharedPlayerView {
   id: string;
   name: string;
+  /** いま画面を開いてつながっているか（SSE の接続があるか） */
+  connected: boolean;
 }
 
 /** 全員に同じ内容で見せる状態（GET /shared） */
@@ -32,13 +35,14 @@ export interface PrivateView {
   notices: { message: string }[];
 }
 
-export function sharedView(game: Game): SharedView {
+/** connected は、いまつながっているプレイヤーの ID */
+export function sharedView(game: Game, connected: ReadonlySet<string>): SharedView {
   return {
     gameId: game.id,
     phase: game.phase,
     hostId: game.hostId,
     // token と役職は出さない
-    players: game.players.map((p) => ({ id: p.id, name: p.name })),
+    players: game.players.map((p) => ({ id: p.id, name: p.name, connected: connected.has(p.id) })),
   };
 }
 

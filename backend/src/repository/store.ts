@@ -18,4 +18,8 @@ export class GameStore {
   save(game: Game): void {
     this.#games.set(game.id, game);
   }
+
+  delete(gameId: string): void {
+    this.#games.delete(gameId);
+  }
 }

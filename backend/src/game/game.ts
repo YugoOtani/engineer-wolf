@@ -34,7 +34,8 @@ export interface Player {
 
 export class Game {
   readonly id: string;
-  readonly hostId: string;
+  /** ホストが抜けると、次に古くから参加している人に替わる */
+  hostId: string;
   readonly players: Player[];
   phase: Phase = 'LOBBY';
   readonly #random: Random;
@@ -54,6 +55,21 @@ export class Game {
 
     this.players.push(player);
     return ok({ gameId: this.id, playerId: player.id, token: player.token });
+  }
+
+  /**
+   * ゲームから抜ける。開始前だけ抜けられる（始まると役職が決まっているため）。
+   * ホストが抜けたら、残った人のうち最も早く参加した人がホストになる。最後の1人が抜けると、参加者は0人になる
+   */
+  leave(playerId: string): Result<void> {
+    if (this.phase !== 'LOBBY') return err('ゲームが始まったあとは抜けられません');
+    const index = this.players.findIndex((p) => p.id === playerId);
+    if (index === -1) return err('このゲームに参加していません');
+
+    this.players.splice(index, 1);
+    const nextHost = this.players[0];
+    if (playerId === this.hostId && nextHost !== undefined) this.hostId = nextHost.id;
+    return ok(undefined);
   }
 
   /** playerId と token の組が、このゲームのプレイヤーと合っているか確かめる */

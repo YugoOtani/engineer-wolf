@@ -35,6 +35,7 @@ backend/src/repository/store.ts    ゲームの保存と取り出しだけ。今
 backend/src/service/game-service.ts  操作の手順（ID を作る、store から取り出す、ルールを当てはめる、保存する）
 backend/src/util/shuffle.ts        並びのシャッフル（乱数は外から渡す）
 backend/src/util/pubsub.ts         キーごとの購読と通知（PubSub）。購読者には何も渡さない。ゲームの変化の通知（SSE）に使う
+backend/src/util/presence.ts       グループごとに、いまつながっているメンバーを数える（Presence）。SSE でつながっているプレイヤーを数えるのに使う
 backend/src/types/result.ts        Result（成功か失敗かを値で返す）
 backend/src/types/credentials.ts   本人だと名乗るための情報（gameId、playerId、token）
 backend/src/types/ids.ts           ID の作り方の型（テストでは固定の値を返すものに差し替える）
@@ -44,7 +45,7 @@ frontend/src/api.ts                API のクライアント（hc）と、認証
 frontend/src/session.ts            参加中のゲームの情報（Session）の保存と読み出し。タブごとの分（sessionStorage）と、最後に入ったゲーム（localStorage）
 frontend/src/sse.ts                SSE の本文を読む（readEvents）。ヘッダーで本人を確かめるため EventSource は使わない
 frontend/src/App.tsx               画面の切り替えだけ
-frontend/src/screens/<画面>/       画面と、その画面だけで使う部品（entrance/: 作成・参加・最後に入ったゲームに戻る、game/: 参加中のゲームの状態を取って画面を切り替える、lobby/: 開始前の待合室、development/: 開発フェーズ）
+frontend/src/screens/<画面>/       画面と、その画面だけで使う部品（entrance/: 作成・参加・最後に入ったゲームに戻る、game/: 参加中のゲームの状態を取って画面を切り替える、lobby/: 開始前の待合室と抜けるボタン、development/: 開発フェーズ）
 frontend/src/components/           ゲームや API を知らない汎用の部品（TextField、ErrorMessage、Loading）
 frontend/vite.config.ts            開発サーバーの設定（/api を backend へ中継）
 shared/api.ts                      frontend と backend で共有する型
@@ -59,10 +60,11 @@ API のリクエストとレスポンスの型は `handler/` に書いたルー�
 |---|---|---|
 | POST | `/api/games` | ゲームを作る `{ name }` → `{ gameId, playerId, token }`。作った人がホストになる |
 | POST | `/api/games/:gameId/players` | ゲームに参加する `{ name }` → `{ gameId, playerId, token }`。開始前だけ。同じ名前は不可 |
+| DELETE | `/api/games/:gameId/players/me` | ゲームから抜ける → 204。開始前だけ。最後の1人が抜けるとゲームを消す |
 | POST | `/api/games/:gameId/start` | ゲームを始める（ホストだけ）→ 204。役職を割り当てて開発フェーズに入る |
-| GET | `/api/games/:gameId/shared` | 全員に同じ内容の状態（参加者だけ）→ `{ gameId, phase, hostId, players: [{ id, name }] }` |
+| GET | `/api/games/:gameId/shared` | 全員に同じ内容の状態（参加者だけ）→ `{ gameId, phase, hostId, players: [{ id, name, connected }] }`。`connected` は、いま `/events` につないでいるか |
 | GET | `/api/games/:gameId/private` | 本人だけに見せる状態 → `{ role, notices: [{ message }] }`。`role` は始まる前は `null` |
-| GET | `/api/games/:gameId/events` | 状態が変わったことを SSE で知らせる（参加者だけ）。`event: changed` を送り、中身は載せない。つないだ直後にも1回送る。25秒ごとにコメント（`: keep-alive`）を送る |
+| GET | `/api/games/:gameId/events` | 状態が変わったことを SSE で知らせる（参加者だけ）。`event: changed` を送り、中身は載せない。つないだ直後にも1回送る。参加者がつながったとき・切れたときにも送る。25秒ごとにコメント（`: keep-alive`）を送る |
 
 画面は `/events` につなぎっぱなしにし、`changed` が届くたびに `/shared` と `/private` を取り直します。切れたら1秒から30秒まで間隔を延ばしながらつなぎ直します（401・404 のときはつなぎ直さない）。
 
@@ -75,6 +77,8 @@ API の応答にはすべて `Cache-Control: no-store` を付け、画面から�
 
 ## 参加中のゲームに戻る
 
+- 画面を開いているか（`/events` につないでいるか）は、参加者一覧に「（オフライン）」と出ます。リロードした人は一瞬だけオフラインになります。
+- ロビーの「ゲームから抜ける」は参加者から外れます。ゲームが始まったあとは抜けられず、「最初の画面に戻る」で画面を離れても参加者のままです。
 - 同じタブでリロードすると、そのまま同じゲームに戻ります（sessionStorage）。
 - タブを閉じたとき、スマホでタブが破棄されたとき、「最初の画面に戻る」を押したときは、最初の画面に「ゲーム XXXXXX に戻る」ボタンが出ます（localStorage に最後に入ったゲームを残しています）。自動では入らないので、同じブラウザの別タブで別のプレイヤーとして参加して試せます。
 - サーバーを再起動するとゲームは消えます（メモリに持っているため）。`npm run dev -w backend` は backend のファイルを保存すると再起動するので、遊んでいる途中で保存すると戻れなくなります。
@@ -84,4 +88,5 @@ API の応答にはすべて `Cache-Control: no-store` を付け、画面から�
 
 | 項目 | 仮の決定 | 場所 |
 |---|---|---|
+| 退出 | 開始前だけ抜けられる。ホストが抜けたら、残った人のうち最も早く参加した人がホストになる。最後の1人が抜けたらゲームを消す。始まったあとに抜けた人（画面を閉じた人）の扱いは未定 | `backend/src/game/game.ts` の `leave` |
 | 参加人数に応じた役職構成 | 骨格の段階では「エンジニア」と「産業スパイ」だけ。産業スパイは参加人数の3分の1（切り捨て、最低1人）。3人から始められる（動作確認しやすくするため。RULE.md の想定は6人以上） | `backend/src/game/roles.ts` の `spyCount`、`MIN_PLAYERS` |

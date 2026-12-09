@@ -117,6 +117,36 @@ function get(app: ReturnType<typeof fixedApp>, path: string, headers: Record<str
   return app.request(path, { headers });
 }
 
+describe('DELETE /api/games/:gameId/players/me', () => {
+  it('抜けると 204 が返り、ほかの人の共有データから消える', async () => {
+    const app = fixedApp();
+    const [host, guest] = await setupGame(app, 2);
+    const res = await app.request('/api/games/ABC234/players/me', { method: 'DELETE', headers: authHeaders(guest!) });
+    assert.equal(res.status, 204);
+
+    const shared = (await (await get(app, '/api/games/ABC234/shared', authHeaders(host!))).json()) as {
+      players: { name: string }[];
+    };
+    assert.deepEqual(shared.players.map((p) => p.name), ['P1']);
+  });
+
+  it('始まったあとは 400 とエラーの文言が返る', async () => {
+    const app = fixedApp();
+    const players = await setupGame(app, 3);
+    await postStart(app, 'ABC234', authHeaders(players[0]!));
+    const res = await app.request('/api/games/ABC234/players/me', { method: 'DELETE', headers: authHeaders(players[1]!) });
+    assert.equal(res.status, 400);
+    assert.deepEqual(await res.json(), { error: 'ゲームが始まったあとは抜けられません' });
+  });
+
+  it('ヘッダーがなければ 401', async () => {
+    const app = fixedApp();
+    await setupGame(app, 2);
+    const res = await app.request('/api/games/ABC234/players/me', { method: 'DELETE' });
+    assert.equal(res.status, 401);
+  });
+});
+
 describe('GET /api/games/:gameId/shared', () => {
   it('参加者なら、全員に同じ内容の状態が返る', async () => {
     const app = fixedApp();
@@ -131,8 +161,8 @@ describe('GET /api/games/:gameId/shared', () => {
       phase: 'LOBBY',
       hostId: 'player-1',
       players: [
-        { id: 'player-1', name: 'P1' },
-        { id: 'player-3', name: 'P2' },
+        { id: 'player-1', name: 'P1', connected: false },
+        { id: 'player-3', name: 'P2', connected: false },
       ],
     });
     assert.deepEqual(await fromGuest.json(), body);

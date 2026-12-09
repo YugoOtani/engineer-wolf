@@ -168,6 +168,7 @@ describe('§10 ゲームの変化の通知', () => {
     const { service, host } = setupWithHost();
     let count = 0;
     unwrap(service.subscribe('ABC234', host.playerId, host.token, () => count++));
+    count = 0; // つながったことの通知は数えない（下の「つながっている人」で確かめる）
 
     unwrap(service.joinGame('ABC234', 'P2'));
     unwrap(service.joinGame('ABC234', 'P3'));
@@ -180,6 +181,7 @@ describe('§10 ゲームの変化の通知', () => {
     const { service, host } = setupWithHost();
     let count = 0;
     unwrap(service.subscribe('ABC234', host.playerId, host.token, () => count++));
+    count = 0; // つながったことの通知は数えない
 
     assert.ok(!service.joinGame('ABC234', 'P1').ok); // 同じ名前
     assert.ok(!service.startGame('ABC234', host.playerId, host.token).ok); // 人数不足
@@ -193,6 +195,7 @@ describe('§10 ゲームの変化の通知', () => {
     unwrap(service.createGame('別のホスト'));
     let count = 0;
     unwrap(service.subscribe('ABC234', host.playerId, host.token, () => count++));
+    count = 0; // つながったことの通知は数えない
 
     unwrap(service.joinGame('XYZ567', 'P2'));
     assert.equal(count, 0);
@@ -202,6 +205,7 @@ describe('§10 ゲームの変化の通知', () => {
     const { service, changes, host } = setupWithHost();
     let count = 0;
     const unsubscribe = unwrap(service.subscribe('ABC234', host.playerId, host.token, () => count++));
+    count = 0; // つながったことの通知は数えない
 
     unsubscribe();
     unwrap(service.joinGame('ABC234', 'P2'));
@@ -220,5 +224,117 @@ describe('§10 ゲームの変化の通知', () => {
     const { service, host } = setupWithHost();
     const result = service.subscribe('NOPE99', host.playerId, host.token, () => {});
     assert.equal(result.ok ? undefined : result.error.kind, 'NOT_FOUND');
+  });
+});
+
+describe('つながっている人', () => {
+  function setupWithTwo() {
+    const service = new GameService(new GameStore(), sequentialIds(['ABC234']), () => 0);
+    const host = unwrap(service.createGame('P1'));
+    const guest = unwrap(service.joinGame('ABC234', 'P2'));
+    return { service, host, guest };
+  }
+
+  function connectedNames(service: GameService, me: { playerId: string; token: string }) {
+    const shared = unwrap(service.getShared('ABC234', me.playerId, me.token));
+    return shared.players.filter((p) => p.connected).map((p) => p.name);
+  }
+
+  it('購読しているあいだだけ、共有データでつながっていることになる', () => {
+    const { service, host, guest } = setupWithTwo();
+    assert.deepEqual(connectedNames(service, host), []);
+    const stop = unwrap(service.subscribe('ABC234', guest.playerId, guest.token, () => {}));
+    assert.deepEqual(connectedNames(service, host), ['P2']);
+    stop();
+    assert.deepEqual(connectedNames(service, host), []);
+  });
+
+  it('ほかの人がつながったときと切れたときに、通知が届く', () => {
+    const { service, host, guest } = setupWithTwo();
+    let count = 0;
+    unwrap(service.subscribe('ABC234', host.playerId, host.token, () => count++));
+    count = 0;
+
+    const stop = unwrap(service.subscribe('ABC234', guest.playerId, guest.token, () => {}));
+    assert.equal(count, 1);
+    stop();
+    assert.equal(count, 2);
+  });
+
+  it('同じ人が2本つないでいるときは、2本とも切れるまでつながっている（通知も最初と最後だけ）', () => {
+    const { service, host, guest } = setupWithTwo();
+    let count = 0;
+    unwrap(service.subscribe('ABC234', host.playerId, host.token, () => count++));
+    count = 0;
+
+    const first = unwrap(service.subscribe('ABC234', guest.playerId, guest.token, () => {}));
+    const second = unwrap(service.subscribe('ABC234', guest.playerId, guest.token, () => {}));
+    first();
+    assert.deepEqual(connectedNames(service, host), ['P1', 'P2']);
+    assert.equal(count, 1);
+    second();
+    assert.deepEqual(connectedNames(service, host), ['P1']);
+    assert.equal(count, 2);
+  });
+
+  it('購読をやめる関数を2回呼んでも、1回分しか数えない', () => {
+    const { service, host, guest } = setupWithTwo();
+    const first = unwrap(service.subscribe('ABC234', guest.playerId, guest.token, () => {}));
+    unwrap(service.subscribe('ABC234', guest.playerId, guest.token, () => {}));
+    first();
+    first();
+    assert.deepEqual(connectedNames(service, host), ['P2']);
+  });
+});
+
+describe('退出', () => {
+  it('抜けると参加者から外れ、ほかの人に通知が届く', () => {
+    const { store, service } = setup(['ABC234']);
+    const host = unwrap(service.createGame('P1'));
+    const guest = unwrap(service.joinGame('ABC234', 'P2'));
+    let count = 0;
+    unwrap(service.subscribe('ABC234', host.playerId, host.token, () => count++));
+    count = 0;
+
+    assert.ok(service.leaveGame('ABC234', guest.playerId, guest.token).ok);
+    assert.deepEqual(store.get('ABC234')?.players.map((p) => p.name), ['P1']);
+    assert.equal(count, 1);
+  });
+
+  it('抜けた人は、もう本人として確かめられない', () => {
+    const { service } = setup(['ABC234']);
+    unwrap(service.createGame('P1'));
+    const guest = unwrap(service.joinGame('ABC234', 'P2'));
+    unwrap(service.leaveGame('ABC234', guest.playerId, guest.token));
+    const result = service.getShared('ABC234', guest.playerId, guest.token);
+    assert.equal(result.ok ? undefined : result.error.kind, 'UNAUTHORIZED');
+  });
+
+  it('最後の1人が抜けると、ゲームが消える', () => {
+    const { store, service } = setup(['ABC234']);
+    const host = unwrap(service.createGame('P1'));
+    assert.ok(service.leaveGame('ABC234', host.playerId, host.token).ok);
+    assert.equal(store.has('ABC234'), false);
+  });
+
+  it('始まったあとは REJECTED', () => {
+    const { service } = setup(['ABC234']);
+    const host = unwrap(service.createGame('P1'));
+    const guest = unwrap(service.joinGame('ABC234', 'P2'));
+    unwrap(service.joinGame('ABC234', 'P3'));
+    unwrap(service.startGame('ABC234', host.playerId, host.token));
+    assert.deepEqual(service.leaveGame('ABC234', guest.playerId, guest.token), {
+      ok: false,
+      error: { kind: 'REJECTED', message: 'ゲームが始まったあとは抜けられません' },
+    });
+  });
+
+  it('token が合わなければ UNAUTHORIZED で、参加者から外れない', () => {
+    const { store, service } = setup(['ABC234']);
+    const host = unwrap(service.createGame('P1'));
+    const guest = unwrap(service.joinGame('ABC234', 'P2'));
+    const result = service.leaveGame('ABC234', guest.playerId, host.token);
+    assert.equal(result.ok ? undefined : result.error.kind, 'UNAUTHORIZED');
+    assert.equal(store.get('ABC234')?.players.length, 2);
   });
 });

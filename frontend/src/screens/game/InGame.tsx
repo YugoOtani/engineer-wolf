@@ -12,11 +12,12 @@ export function InGame({ session, onLeave }: { session: Session; onLeave: () => 
 
   return (
     <>
-      {state !== null && <PhaseScreen session={session} state={state} onChanged={reload} />}
+      {state !== null && <PhaseScreen session={session} state={state} onChanged={reload} onLeave={onLeave} />}
       {/* 取れなかったときはエラーだけを出す */}
       {state === null && error === null && <Loading />}
       <ErrorMessage message={error} />
-      <LeaveButton onLeave={onLeave} />
+      {/* 開始前はロビーの「ゲームから抜ける」で抜ける。始まったあとは参加者のまま最初の画面に戻る（「戻る」ボタンで戻れる） */}
+      {state?.shared.phase !== 'LOBBY' && <LeaveButton onLeave={onLeave} />}
     </>
   );
 }

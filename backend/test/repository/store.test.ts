@@ -17,6 +17,14 @@ describe('GameStore', () => {
     assert.equal(store.has('ABC234'), true);
   });
 
+  it('消したゲームは取り出せない', () => {
+    const store = new GameStore();
+    store.save(newGame('ABC234'));
+    store.delete('ABC234');
+    assert.equal(store.get('ABC234'), undefined);
+    assert.equal(store.has('ABC234'), false);
+  });
+
   it('保存していない ID では何も返らない', () => {
     const store = new GameStore();
     assert.equal(store.get('NOPE99'), undefined);

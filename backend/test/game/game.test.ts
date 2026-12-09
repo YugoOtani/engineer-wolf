@@ -40,6 +40,46 @@ describe('§8 ゲームの準備', () => {
     });
   });
 
+  describe('退出', () => {
+    it('開始前なら抜けられ、参加者から外れる', () => {
+      const game = gameWith(3);
+      assert.deepEqual(game.leave('player-2'), { ok: true, value: undefined });
+      assert.deepEqual(game.players.map((p) => p.id), ['player-1', 'player-3']);
+      assert.equal(game.hostId, 'player-1');
+    });
+
+    it('ホストが抜けると、残った人のうち最も早く参加した人がホストになる', () => {
+      const game = gameWith(3);
+      assert.ok(game.leave('player-1').ok);
+      assert.equal(game.hostId, 'player-2');
+    });
+
+    it('最後の1人が抜けると、参加者は0人になる', () => {
+      const game = gameWith(1);
+      assert.ok(game.leave('player-1').ok);
+      assert.equal(game.players.length, 0);
+    });
+
+    it('抜けた人は、同じ名前でまた参加できる', () => {
+      const game = gameWith(2);
+      assert.ok(game.leave('player-2').ok);
+      assert.ok(game.join({ ...player(4), name: 'プレイヤー2' }).ok);
+    });
+
+    it('始まったあとは抜けられない', () => {
+      const game = gameWith(3);
+      assert.ok(game.start('player-1').ok);
+      assert.deepEqual(game.leave('player-2'), { ok: false, error: 'ゲームが始まったあとは抜けられません' });
+      assert.equal(game.players.length, 3);
+    });
+
+    it('参加していない人は抜けられない', () => {
+      const game = gameWith(2);
+      assert.deepEqual(game.leave('player-9'), { ok: false, error: 'このゲームに参加していません' });
+      assert.equal(game.players.length, 2);
+    });
+  });
+
   describe('本人の確認', () => {
     it('playerId と token が合えば、そのプレイヤーが返る', () => {
       const result = gameWith(2).authenticate('player-2', 'token-2');

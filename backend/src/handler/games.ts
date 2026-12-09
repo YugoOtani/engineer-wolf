@@ -39,6 +39,14 @@ export function gamesRoutes(service: GameService) {
         if (!result.ok) return errorResponse(c, result.error);
         return c.json(result.value, 200);
       })
+      // ゲームから抜ける（開始前だけ）
+      .delete('/:gameId/players/me', validator('header', validateAuthHeaders), (c) => {
+        const gameId = c.req.param('gameId');
+        const headers = c.req.valid('header');
+        const result = service.leaveGame(gameId, headers[PLAYER_ID_HEADER], headers[TOKEN_HEADER]);
+        if (!result.ok) return errorResponse(c, result.error);
+        return c.body(null, 204);
+      })
       // ゲームを始める（ホストだけ）
       .post('/:gameId/start', validator('header', validateAuthHeaders), (c) => {
         const gameId = c.req.param('gameId');

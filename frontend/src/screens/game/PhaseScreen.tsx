@@ -10,12 +10,14 @@ interface Props {
   state: GameState;
   /** ゲームの状態を変えたあとに呼ぶ（取り直すため） */
   onChanged: () => void;
+  /** ゲームから抜けたあとに呼ぶ */
+  onLeave: () => void;
 }
 
-export function PhaseScreen({ session, state, onChanged }: Props) {
+export function PhaseScreen({ session, state, onChanged, onLeave }: Props) {
   switch (state.shared.phase) {
     case 'LOBBY':
-      return <Lobby session={session} shared={state.shared} onChanged={onChanged} />;
+      return <Lobby session={session} shared={state.shared} onChanged={onChanged} onLeave={onLeave} />;
     case 'DEVELOPMENT':
       return <Development shared={state.shared} me={state.private} />;
   }
