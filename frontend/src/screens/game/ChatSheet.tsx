@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import type { SharedView } from '../../api.ts';
+import { SheetHeader } from '../../components/SheetHeader.tsx';
 import type { Session } from '../../session.ts';
 import { ChatForm } from './ChatForm.tsx';
 import { conversationOf, unreadCount, type ChatEntry, type Conversation, type SeenMarks } from './chatMessages.ts';
@@ -28,10 +29,7 @@ export function ChatSheet({ session, shared, entries, seen, onSeen, onChanged, o
 
   return (
     <div className="chat-sheet" role="dialog" aria-modal="true" aria-label="チャット">
-      <div className="chat-sheet-head">
-        <h2>チャット</h2>
-        <button type="button" className="chat-close" onClick={onClose}>閉じる</button>
-      </div>
+      <SheetHeader title="チャット" onClose={onClose} />
       <div className="chat-tabs" role="tablist" aria-label="相手">
         {(['ALL', ...others.map((p) => p.id)] as const).map((id) => {
           const unread = unreadCount(entries, seen, myId, id);

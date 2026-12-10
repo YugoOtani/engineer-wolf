@@ -1,6 +1,7 @@
-// ルールを変える画面（ホストだけがロビーから開く）。変えた値はすぐに保存されるので、左上の ‹ でロビーに戻るだけでよい
+// ルールを変える画面（ホストだけがロビーから開く）。変えた値はすぐに保存されるので、右上の × で閉じるだけでよい
 
 import type { SharedView } from '../../api.ts';
+import { SheetHeader } from '../../components/SheetHeader.tsx';
 import type { Session } from '../../session.ts';
 import { SettingsForm } from './SettingsForm.tsx';
 
@@ -9,17 +10,14 @@ interface Props {
   shared: SharedView;
   /** ルールを保存したあとに呼ぶ（取り直すため） */
   onChanged: () => void;
-  /** ロビーに戻る */
-  onBack: () => void;
+  /** 閉じてロビーに戻る */
+  onClose: () => void;
 }
 
-export function RulesScreen({ session, shared, onChanged, onBack }: Props) {
+export function RulesScreen({ session, shared, onChanged, onClose }: Props) {
   return (
     <div className="screen">
-      <header className="rules-header">
-        <button type="button" className="back-button" aria-label="ロビーに戻る" onClick={onBack}>‹</button>
-        <h1 className="game-title">ルール</h1>
-      </header>
+      <SheetHeader title="ルール" onClose={onClose} />
       <SettingsForm session={session} settings={shared.settings} playerCount={shared.players.length} onSaved={onChanged} />
     </div>
   );
