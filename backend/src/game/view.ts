@@ -4,7 +4,7 @@ import type { Action, CardKind } from './cards.ts';
 import type { Commit, CommitResult } from './cicd.ts';
 import type { Game, Notice, Phase, Player, SprintProgress } from './game.ts';
 import { roleComposition, teamOf, type Role, type RoleCount, type Specialist, type Team } from './roles.ts';
-import type { CrackOperation, MergeChange } from './sprint.ts';
+import type { CrackOperation, MergeChange, VoteResult } from './sprint.ts';
 
 export interface SharedPlayerView {
   id: string;
@@ -60,6 +60,8 @@ export interface SharedView {
   /** 管理フェーズで確定した人数。誰が確定したかは出さない（特殊役職だけ時間がかかるので、正体が透ける） */
   management: { confirmedCount: number } | null;
   election: { candidates: string[]; runoff: boolean; voteCount: number } | null;
+  /** 直前の投票の結果（候補者ごとの得票数）。誰が誰に入れたかは出さない */
+  voteResult: VoteResult | null;
   mergeHistory: { sprint: number; pmId: string; target: string; change: MergeChange }[];
   chat: { id: number; playerId: string; message: string }[];
   players: SharedPlayerView[];
@@ -103,6 +105,7 @@ export function sharedView(game: Game, connected: ReadonlySet<string>): SharedVi
     settings: settingsView(game),
     management: game.phase === 'MANAGEMENT' ? { confirmedCount: game.players.filter((p) => p.ready).length } : null,
     election: electionView(game),
+    voteResult: game.voteResult && voteResultView(game.voteResult),
     mergeHistory: game.mergeHistory.map(({ sprint, pmId, target, change }) => ({ sprint, pmId, target, change })),
     chat: game.chat.map(({ id, playerId, message }) => ({ id, playerId, message })),
     players: game.players.map((p) => ({
@@ -132,6 +135,10 @@ function settingsView(game: Game): SettingsView {
 function electionView(game: Game): SharedView['election'] {
   if (game.phase !== 'ELECTION') return null;
   return { candidates: [...game.candidates], runoff: game.runoff, voteCount: game.votes.length };
+}
+
+function voteResultView({ runoff, counts, pmId, drawn }: VoteResult): VoteResult {
+  return { runoff, counts: counts.map(({ playerId, votes }) => ({ playerId, votes })), pmId, drawn };
 }
 
 function commitView(commit: Commit): SharedCommitView {

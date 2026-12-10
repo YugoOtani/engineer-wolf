@@ -86,6 +86,7 @@ describe('§10 情報の公開範囲', () => {
         },
         management: null,
         election: null,
+        voteResult: null,
         mergeHistory: [],
         chat: [],
         players: [

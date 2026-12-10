@@ -1,3 +1,5 @@
+// フェーズの残り時間。0秒を過ぎても 0秒のまま出す（時間を過ぎても操作はできる）
+
 import { useEffect, useState } from 'react';
 
 export function PhaseTimer({ guideTime }: { guideTime: number }) {
@@ -8,6 +10,6 @@ export function PhaseTimer({ guideTime }: { guideTime: number }) {
     return () => window.clearInterval(timer);
   }, [guideTime]);
 
-  const seconds = Math.ceil((guideTime - now) / 1000);
-  return <span>{seconds > 0 ? `目安まで ${seconds}秒` : '目安時間を経過'}</span>;
+  const seconds = Math.max(0, Math.ceil((guideTime - now) / 1000));
+  return <span>残り {seconds}秒</span>;
 }

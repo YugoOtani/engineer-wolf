@@ -6,6 +6,14 @@ export const PHASE_GUIDE_MS = {
   DEVELOPMENT: 70_000, RESOLUTION: 25_000, RETRO: 60_000,
 } as const;
 
+export interface VoteCount { playerId: string; votes: number }
+
+/**
+ * 直前の投票の結果（§6）。誰が誰に入れたかは持たず、候補者ごとの得票数だけを持つ。
+ * pmId が null なら、同票のため再投票になった。drawn は再投票でも同票で、抽選で決めたか
+ */
+export interface VoteResult { runoff: boolean; counts: VoteCount[]; pmId: string | null; drawn: boolean }
+
 export type SprintPhase = keyof typeof PHASE_GUIDE_MS;
 export type Phase = 'LOBBY' | SprintPhase | 'FINISHED';
 export type MergeChange = 'REVOKE' | 'RESTORE';
@@ -29,8 +37,12 @@ export type Command =
   | { kind: 'PASS' }
   | { kind: 'CHAT'; message: string; to?: string };
 
-export function voteLeaders(candidates: readonly string[], votes: readonly { target: string }[]): string[] {
-  const scores = candidates.map((id) => ({ id, count: votes.filter((v) => v.target === id).length }));
-  const highest = Math.max(...scores.map((score) => score.count));
-  return scores.filter((score) => score.count === highest).map((score) => score.id);
+/** 候補者ごとの得票数。候補者の順に並べる */
+export function voteCounts(candidates: readonly string[], votes: readonly { target: string }[]): VoteCount[] {
+  return candidates.map((playerId) => ({ playerId, votes: votes.filter((v) => v.target === playerId).length }));
+}
+
+export function voteLeaders(counts: readonly VoteCount[]): string[] {
+  const highest = Math.max(...counts.map((count) => count.votes));
+  return counts.filter((count) => count.votes === highest).map((count) => count.playerId);
 }

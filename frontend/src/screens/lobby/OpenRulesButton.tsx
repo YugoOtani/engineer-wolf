@@ -2,7 +2,7 @@
 
 export function OpenRulesButton({ onOpen }: { onOpen: () => void }) {
   return (
-    <button type="button" className="icon-button" aria-label="ルールを変更" title="ルールを変更" onClick={onOpen}>
+    <button type="button" className="icon-button" aria-label="ルールを変更" onClick={onOpen}>
       <GearIcon />
     </button>
   );

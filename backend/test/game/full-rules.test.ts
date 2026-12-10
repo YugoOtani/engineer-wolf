@@ -100,6 +100,30 @@ describe('§6 選挙・マージ権限', () => {
     assert.equal(game.pmId, 'p0');
   });
 
+  it('投票が終わると、候補者ごとの得票数と選ばれたPMを全員に公開し、誰が誰に入れたかは出さない', () => {
+    const { game, players } = setup(4);
+    const targets = ['p1', 'p1', 'p1', 'p2'];
+    for (const [i, player] of players.entries()) assert.ok(game.command(player, { kind: 'VOTE', target: targets[i] }).ok);
+    const result = sharedView(game, noConnections).voteResult;
+    assert.deepEqual(result, {
+      runoff: false, pmId: 'p1', drawn: false,
+      counts: [{ playerId: 'p0', votes: 0 }, { playerId: 'p1', votes: 3 }, { playerId: 'p2', votes: 1 }, { playerId: 'p3', votes: 0 }],
+    });
+    assert.doesNotMatch(JSON.stringify(sharedView(game, noConnections)), /"by"/);
+  });
+
+  it('同票で再投票になったときは、1回目の得票数を出し、抽選で決めたら抽選と分かるようにする', () => {
+    const { game, players } = setup(4);
+    const targets = ['p0', 'p1', 'p0', 'p1'];
+    for (const [i, player] of players.entries()) assert.ok(game.command(player, { kind: 'VOTE', target: targets[i] }).ok);
+    assert.equal(sharedView(game, noConnections).voteResult?.pmId, null);
+    for (const [i, player] of players.entries()) assert.ok(game.command(player, { kind: 'VOTE', target: targets[i] }).ok);
+    const result = sharedView(game, noConnections).voteResult;
+    assert.equal(result?.runoff, true);
+    assert.equal(result?.drawn, true);
+    assert.equal(result?.pmId, 'p0');
+  });
+
   it('剥奪が公開され、承認のない実装は反映されず、次のスプリントでも権限が維持される', () => {
     const { game, players } = setup(3);
     const [pm, restricted] = players;

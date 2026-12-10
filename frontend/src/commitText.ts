@@ -16,13 +16,23 @@ export function commitHash(id: number): string {
 
 /** 例: feat(frontend): 通常実装 +1 */
 export function commitMessage(commit: Commit): string {
-  const name = `${CARD_COMMIT_TYPES[commit.card]}(${AREA_CODES[commit.area]}): ${CARD_LABELS[commit.card]}`;
+  return `${CARD_COMMIT_TYPES[commit.card]}(${AREA_CODES[commit.area]}): ${commitSubject(commit)}`;
+}
+
+/** 領域を付けないコミットメッセージ。領域ごとに分けた一覧で使う。例: 通常実装 +1 */
+export function commitSubject(commit: Commit): string {
+  const result = commitResult(commit);
+  return result === null ? `${CARD_LABELS[commit.card]} +${commit.progress}` : `${CARD_LABELS[commit.card]}（${result}）`;
+}
+
+/** CI/CD の結果。まだ結果がなければ null。例: マージ未承認 */
+export function commitResult(commit: Commit): string | null {
   const result = commit.result;
-  if (!result) return `${name} +${commit.progress}`;
+  if (!result) return null;
   switch (result.kind) {
-    case 'NOT_MERGED': return `${name}（マージ未承認）`;
-    case 'FIX': return `${name}（${result.fixed ? '1件修正' : '修正対象なし'}）`;
-    case 'TEST': return `${name}（${result.counts.map(({ area, bugs }) => `${AREA_LABELS[area]} ${bugs}件`).join('、')}）`;
-    case 'REVIEW': return `${name}（${commitHash(result.commitId)} にバグ混入${result.bug ? 'あり' : 'なし'}）`;
+    case 'NOT_MERGED': return 'マージ未承認';
+    case 'FIX': return result.fixed ? '1件修正' : '修正対象なし';
+    case 'TEST': return result.counts.map(({ area, bugs }) => `${AREA_LABELS[area]} ${bugs}件`).join('、');
+    case 'REVIEW': return `${commitHash(result.commitId)} にバグ混入${result.bug ? 'あり' : 'なし'}`;
   }
 }

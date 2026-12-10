@@ -9,7 +9,7 @@ import { recordManagement, reportMonitoring, resolveCracking, type AbilityUse } 
 import { judgeRelease } from './release.ts';
 import { dealRoles, hiddenSpecialist, MIN_PLAYERS, type Role, type Specialist, type Team } from './roles.ts';
 import { checkComposition, checkSettings, defaultSettings, type GameSettings } from './settings.ts';
-import { PHASE_GUIDE_MS, voteLeaders, type Command, type CrackOperation, type MergeChange, type Phase, type SprintPhase } from './sprint.ts';
+import { PHASE_GUIDE_MS, voteCounts, voteLeaders, type Command, type CrackOperation, type MergeChange, type Phase, type SprintPhase, type VoteResult } from './sprint.ts';
 
 export type { Phase } from './sprint.ts';
 
@@ -78,6 +78,8 @@ export class Game {
   candidates: string[] = [];
   runoff = false;
   votes: Vote[] = [];
+  /** 直前の投票の結果。次のスプリントの選挙が始まると消す */
+  voteResult: VoteResult | null = null;
   approvals: Vote[] = [];
   mergeDecision?: MergeDecision;
   readonly mergeHistory: MergeEvent[] = [];
@@ -223,15 +225,18 @@ export class Game {
   }
 
   #finishVote(): void {
-    const leaders = voteLeaders(this.candidates, this.votes);
+    const counts = voteCounts(this.candidates, this.votes);
+    const leaders = voteLeaders(counts);
     this.votes = [];
     if (leaders.length > 1 && !this.runoff) {
+      this.voteResult = { runoff: false, counts, pmId: null, drawn: false };
       this.candidates = leaders;
       this.runoff = true;
       this.#enter('ELECTION');
       return;
     }
     this.pmId = leaders[Math.floor(this.#random() * leaders.length)] ?? leaders[0];
+    this.voteResult = { runoff: this.runoff, counts, pmId: this.pmId, drawn: leaders.length > 1 };
     this.#enter('PLANNING');
   }
 
@@ -397,6 +402,7 @@ export class Game {
     this.candidates = this.players.map((player) => player.id);
     this.runoff = false;
     this.votes = [];
+    this.voteResult = null;
     this.approvals = [];
     this.mergeDecision = undefined;
     this.#enter('ELECTION');

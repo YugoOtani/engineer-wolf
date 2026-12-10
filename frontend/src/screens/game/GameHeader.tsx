@@ -1,11 +1,12 @@
-// ゲーム中の見出し。「Sprint 4/8 開発」と進み具合、自分だけの情報を開く鍵ボタン、メニューのボタン
+// ゲーム中の見出し。「Sprint 4/8」と進み具合、チャットのボタン、自分だけの情報を開く鍵ボタン、メニューのボタン
 
 import type { ReactNode } from 'react';
+
+import { ChatButton } from './ChatButton.tsx';
 
 interface Props {
   sprint: number;
   sprintCount: number;
-  phaseLabel: string;
   status?: ReactNode;
   /** まだ見ていない本人宛ての通知の数。1件以上なら鍵ボタンに数を出す */
   unseenNotices?: number;
@@ -14,14 +15,15 @@ interface Props {
   onOpenMenu: () => void;
 }
 
-export function GameHeader({ sprint, sprintCount, phaseLabel, status, unseenNotices = 0, onOpenPrivate, onOpenMenu }: Props) {
+export function GameHeader({ sprint, sprintCount, status, unseenNotices = 0, onOpenPrivate, onOpenMenu }: Props) {
   return (
     <header className="game-header">
       <h1 className="game-title">
-        Sprint {sprint}/{sprintCount} <small>{phaseLabel}</small>
+        Sprint {sprint}/{sprintCount}
       </h1>
       <span className="game-status">
         {status}
+        <ChatButton />
         {onOpenPrivate !== undefined && (
           <button type="button" className="lock-button" aria-label={unseenNotices > 0 ? `自分だけの情報を見る（新しい通知 ${unseenNotices}件）` : '自分だけの情報を見る'}
             onClick={onOpenPrivate}>

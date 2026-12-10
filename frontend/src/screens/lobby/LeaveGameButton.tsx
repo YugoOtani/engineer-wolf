@@ -25,7 +25,7 @@ export function LeaveGameButton({ session, onLeave }: { session: Session; onLeav
 
   return (
     <div className="lobby-icon">
-      <button type="button" className="icon-button" aria-label="ゲームから抜ける" title="ゲームから抜ける" onClick={leaveGame}>
+      <button type="button" className="icon-button" aria-label="ゲームから抜ける" onClick={leaveGame}>
         <ExitIcon />
       </button>
       <ErrorMessage message={error} />

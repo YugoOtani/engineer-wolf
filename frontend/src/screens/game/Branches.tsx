@@ -1,12 +1,16 @@
 // 開発領域ごとの進捗（§3、§10 全員に公開）を、ブランチのように並べる。1工数を1マスで出す。
 // - before: それより前のマスを薄くする（振り返りで、そのスプリントに増えた分を濃く見せる）
 // - preview: 出したあとの進捗の見込み。増える分を枠だけのマスで重ねる（カードを選んでいるとき）
+// history を渡すと、各ブランチの下にその領域のコミットを並べる。コミットを押すと、その詳細を画面いっぱいに出す
 
-import type { CSSProperties, ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 
 import type { SharedView } from '../../api.ts';
+import { BranchIcon } from '../../components/BranchIcon.tsx';
 import { Panel } from '../../components/Panel.tsx';
 import { AREA_CODES } from '../../labels.ts';
+import { BranchCommits } from './BranchCommits.tsx';
+import { CommitDetailSheet } from './CommitDetailSheet.tsx';
 
 type Area = SharedView['areas'][number]['area'];
 
@@ -21,17 +25,41 @@ export interface BranchRow {
   status?: { text: string; tone?: 'good' | 'bug' };
 }
 
-export function Branches({ rows, aside }: { rows: readonly BranchRow[]; aside?: ReactNode }) {
+/** ブランチの下に並べるコミット（§10 実行されたカード・使用者・作業対象は全員に公開）。並び順は渡された順のまま */
+export interface BranchHistory {
+  commits: SharedView['commits'];
+  players: SharedView['players'];
+  myId: string;
+}
+
+interface Props {
+  rows: readonly BranchRow[];
+  aside?: ReactNode;
+  history?: BranchHistory;
+}
+
+export function Branches({ rows, aside, history }: Props) {
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const names = new Map(history?.players.map((p) => [p.id, p.id === history.myId ? 'あなた' : p.name]));
+  const selected = history?.commits.find((c) => c.id === selectedId);
+
   return (
     <Panel title="進捗" aside={aside}>
       {rows.map((row) => (
-        <Branch key={row.area} row={row} />
+        <Branch key={row.area} row={row}>
+          {history && (
+            <BranchCommits commits={history.commits.filter((c) => c.area === row.area)} names={names} onSelect={setSelectedId} />
+          )}
+        </Branch>
       ))}
+      {selected !== undefined && (
+        <CommitDetailSheet commit={selected} author={names.get(selected.playerId) ?? ''} onClose={() => setSelectedId(null)} />
+      )}
     </Panel>
   );
 }
 
-function Branch({ row }: { row: BranchRow }) {
+function Branch({ row, children }: { row: BranchRow; children?: ReactNode }) {
   const after = Math.min(row.required, row.preview ?? row.done);
   return (
     <div className={`branch lane-${row.area}${row.selected ? ' is-selected' : ''}`}>
@@ -57,6 +85,7 @@ function Branch({ row }: { row: BranchRow }) {
         </span>
         <span>{after > row.done ? `${row.done}→${after}/${row.required}` : `${row.done}/${row.required}`}</span>
       </span>
+      {children}
     </div>
   );
 }
@@ -67,25 +96,4 @@ function cellState(k: number, done: number, before: number | undefined, after: n
   if (k < done) return 'is-done';
   if (k < after) return 'is-preview';
   return '';
-}
-
-function BranchIcon() {
-  return (
-    <svg
-      className="branch-icon"
-      width="13"
-      height="13"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.4"
-      strokeLinecap="round"
-      aria-hidden="true"
-    >
-      <circle cx="6" cy="5" r="2.5" />
-      <circle cx="6" cy="19" r="2.5" />
-      <circle cx="18" cy="7" r="2.5" />
-      <path d="M6 7.5v9M18 9.5c0 5-12 3-12 7" />
-    </svg>
-  );
 }

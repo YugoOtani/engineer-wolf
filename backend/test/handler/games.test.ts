@@ -330,6 +330,7 @@ describe('GET /api/games/:gameId/shared', () => {
       },
       management: null,
       election: null,
+      voteResult: null,
       mergeHistory: [],
       chat: [],
       players: [

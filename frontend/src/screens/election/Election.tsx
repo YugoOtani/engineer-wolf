@@ -4,6 +4,7 @@ import { Panel } from '../../components/Panel.tsx';
 import { GameScreen } from '../game/GameScreen.tsx';
 import type { SprintScreenProps } from '../game/sprintScreenProps.ts';
 import { useGameCommand } from '../game/useGameCommand.ts';
+import { VoteResultSheet } from '../game/VoteResultSheet.tsx';
 
 export function Election({ session, shared, me, onChanged, onLeave }: SprintScreenProps) {
   const [target, setTarget] = useState('');
@@ -28,6 +29,7 @@ export function Election({ session, shared, me, onChanged, onLeave }: SprintScre
           </form>
         )}
       </Panel>
+      {election.runoff && <VoteResultSheet shared={shared} session={session} />}
     </GameScreen>
   );
 }
