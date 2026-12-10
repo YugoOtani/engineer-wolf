@@ -6,12 +6,14 @@ import { useState } from 'react';
 
 import type { PrivateView, SharedView } from '../../api.ts';
 import { Panel } from '../../components/Panel.tsx';
+import { isImplementation } from '../../labels.ts';
 import type { Session } from '../../session.ts';
 import { Branches } from '../game/Branches.tsx';
 import { CommitGraph } from '../game/CommitGraph.tsx';
 import { GameScreen } from '../game/GameScreen.tsx';
 import { ActionForm } from './ActionForm.tsx';
 import { EMPTY_DRAFT, type Draft } from './draft.ts';
+import { HandControls } from './HandControls.tsx';
 import { MySubmission } from './MySubmission.tsx';
 import { previewRows } from './previewRows.ts';
 
@@ -26,12 +28,17 @@ interface Props {
 
 export function Development({ session, shared, me, onChanged, onLeave }: Props) {
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
+  const [formVersion, setFormVersion] = useState(0);
   const submittedCount = shared.players.filter((p) => p.submitted).length;
+  const reviewable = shared.commits.filter((commit) => isImplementation(commit.card) && commit.result?.kind !== 'NOT_MERGED').reverse();
+  const selection = me.submission ? { ...EMPTY_DRAFT, ...me.submission } : draft;
 
   return (
     <GameScreen
       shared={shared}
       me={me}
+      session={session}
+      onChanged={onChanged}
       phaseLabel="開発"
       status={
         <>
@@ -40,7 +47,7 @@ export function Development({ session, shared, me, onChanged, onLeave }: Props) 
       }
       onLeave={onLeave}
     >
-      <Branches rows={previewRows(shared.areas, me.submission ?? draft)} />
+      <Branches rows={previewRows(shared.areas, selection, me)} />
       {shared.commits.length > 0 && (
         <Panel title="コミット履歴">
           <CommitGraph
@@ -52,11 +59,16 @@ export function Development({ session, shared, me, onChanged, onLeave }: Props) 
         </Panel>
       )}
       <div className="screen-spacer" />
-      {me.submission === null ? (
+      {me.submission === null && !me.passed && <HandControls session={session} turn={shared.turn} me={me} onChanged={onChanged}
+        onExchange={() => { setDraft(EMPTY_DRAFT); setFormVersion((version) => version + 1); }} />}
+      {me.passed ? <Panel title="パスしました"><p>全員の提出を待っています。</p></Panel> : me.submission === null ? (
         <ActionForm
+          key={formVersion}
           session={session}
           hand={me.hand}
           areas={shared.areas}
+          commits={reviewable}
+          turn={shared.turn}
           isSpy={me.role === 'SPY'}
           draft={draft}
           onDraftChange={setDraft}

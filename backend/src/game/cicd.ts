@@ -1,52 +1,112 @@
-// CI/CD（§9 Phase 5）。確定した行動を処理して、開発領域の進捗とバグを変える。
-// 骨格の段階では通常実装だけなので、「実装・バグ混入」（Phase 5-1）だけを処理する。
-
-import type { Random } from '../types/random.ts';
+// 確定した行動を、実装 → バグ修正 → テスト → コードレビューの順で処理する（§7、§9 Phase 5）。
 import type { Area, AreaState } from './areas.ts';
-import type { Action, CardKind } from './cards.ts';
+import { isImplementation, type Action, type CardKind } from './cards.ts';
+import type { Player } from './game.ts';
+import type { AbilityUse } from './management.ts';
+import { progressBonus } from './roles.ts';
+import type { Random } from '../types/random.ts';
 
-/**
- * コミット履歴（§3）の1件。実行された行動1つにつき1件残す。
- * 使った人・カード・作業対象は全員に公開する（§10）。bug と intentional は終わるまで公開しない
- */
+export type CommitResult =
+  | { kind: 'NOT_MERGED' }
+  | { kind: 'FIX'; fixed: boolean }
+  | { kind: 'TEST'; counts: { area: Area; bugs: number }[] }
+  | { kind: 'REVIEW'; commitId: number; bug: boolean };
+
 export interface Commit {
-  /** 1 からの通し番号。コードレビュー（§7.6）で対象のコミットを指すのに使う */
   id: number;
   sprint: number;
   playerId: string;
   card: CardKind;
   area: Area;
-  /** このコミットで進んだ工数（必要工数で頭打ちにしたあと）。全員に公開する（§10 開発進捗は全員に公開） */
   progress: number;
-  /** このコミットでバグが入ったか。コードレビューで公開する（§10）。終わったら全員に公開する（§12） */
   bug: boolean;
-  /** 意図的なバグ混入（§5.7）か。本人と、監視した情シスだけが知る（§10）。終わったら全員に公開する（§12） */
   intentional: boolean;
+  crackerId?: string;
+  result?: CommitResult;
 }
 
-/** 進捗（§7.3 基本進捗） */
-const PROGRESS = { IMPLEMENT: 1 } as const satisfies Record<CardKind, number>;
-
-/** バグ発生率（§7.3 基本バグ発生率） */
-const BUG_RATE = { IMPLEMENT: 1 / 6 } as const satisfies Record<CardKind, number>;
-
-/** 実装を1回処理した結果 */
-export interface ImplementResult {
-  /** 進んだ工数。必要工数を消化し終わっていれば、カードの進捗より少なくなる（0 もありうる） */
-  progress: number;
-  /** バグが発生したか */
-  bug: boolean;
-}
-
-/**
- * 実装を1回処理する（§7.1）。進捗を足し（必要工数で頭打ち）、バグが発生したら1件足す。進んだ工数と、バグが発生したかを返す。
- * 意図的なバグ混入なら必ず発生し、通常の確率による発生とは重ならない（§5.7）。1回の実装で発生するバグは最大1件（§7.3）。
- * 必要工数を消化し終わった領域でも、バグは同じように発生する（仮。README）
- */
-export function implement(target: AreaState, action: Action, random: Random): ImplementResult {
+export function implement(
+  target: AreaState,
+  action: Pick<Action, 'card' | 'injectBug'>,
+  random: Random,
+  bonus = 0,
+  bugMultiplier = 1,
+): { progress: number; bug: boolean } {
+  const ai = action.card === 'AI_IMPLEMENT';
   const before = target.done;
-  target.done = Math.min(target.required, target.done + PROGRESS[action.card]);
-  const bug = action.injectBug || random() < BUG_RATE[action.card];
+  target.done = Math.min(target.required, target.done + (ai ? 3 : 1) + bonus);
+  const rate = Math.min(1, (ai ? 2 / 3 : 1 / 6) * bugMultiplier);
+  const bug = action.injectBug || random() < rate;
   if (bug) target.bugs += 1;
   return { progress: target.done - before, bug };
+}
+
+interface Pipeline {
+  sprint: number;
+  players: readonly Player[];
+  areas: AreaState[];
+  commits: Commit[];
+  approvals: { by: string; target: string }[];
+  abilityHistory: AbilityUse[];
+}
+
+export function runPipeline(game: Pipeline, random: Random): void {
+  const order: readonly CardKind[][] = [['IMPLEMENT', 'AI_IMPLEMENT'], ['FIX'], ['TEST'], ['REVIEW']];
+  for (const cards of order) {
+    for (const player of game.players) {
+      const action = player.submission?.executed;
+      if (action && cards.includes(action.card)) recordCommit(game, player, action, random);
+    }
+  }
+}
+
+function recordCommit(game: Pipeline, player: Player, action: Action, random: Random): void {
+  const reviewed = action.card === 'REVIEW' ? game.commits.find((c) => c.id === action.commitId) : undefined;
+  const area = action.card === 'REVIEW' ? reviewed?.area : action.area;
+  const target = game.areas.find((state) => state.area === area);
+  if (target === undefined) return;
+
+  const commit: Commit = {
+    id: game.commits.length + 1, sprint: game.sprint, playerId: player.id,
+    card: action.card, area: target.area, progress: 0, bug: false, intentional: false,
+  };
+  applyCommit(game, player, action, commit, target, reviewed, random);
+  game.commits.push(commit);
+}
+
+function applyCommit(
+  game: Pipeline, player: Player, action: Action, commit: Commit, target: AreaState,
+  reviewed: Commit | undefined, random: Random,
+): void {
+  if ((isImplementation(action.card) || action.card === 'FIX') && !mayMerge(game, player)) {
+    commit.result = { kind: 'NOT_MERGED' };
+    return;
+  }
+  if (isImplementation(action.card)) {
+    const bonus = progressBonus(player.role, player.specialty, target.area);
+    const outcome = implement(target, action, random, bonus, player.role === 'INCOMPETENT' ? 3 : 1);
+    Object.assign(commit, outcome, { intentional: action.injectBug });
+    if (action.injectBug && player.submission?.crackerId) commit.crackerId = player.submission.crackerId;
+    if (bonus > 0) recordAbility(game, player, '専門領域の進捗補正');
+    if (player.role === 'INCOMPETENT') recordAbility(game, player, 'バグ発生率の補正');
+    if (action.injectBug && !commit.crackerId) recordAbility(game, player, '意図的なバグ混入');
+  } else if (action.card === 'FIX') {
+    commit.result = { kind: 'FIX', fixed: target.bugs > 0 };
+    target.bugs = Math.max(0, target.bugs - 1);
+  } else if (action.card === 'TEST') {
+    const areas = player.role === 'QA' ? game.areas : [target];
+    commit.result = { kind: 'TEST', counts: areas.map(({ area, bugs }) => ({ area, bugs })) };
+    if (player.role === 'QA') recordAbility(game, player, '全領域のテスト');
+  } else if (reviewed) {
+    commit.result = { kind: 'REVIEW', commitId: reviewed.id, bug: reviewed.bug };
+  }
+}
+
+function recordAbility(game: Pipeline, player: Player, detail: string): void {
+  game.abilityHistory.push({ sprint: game.sprint, actorId: player.id, targetId: player.id, detail });
+}
+
+function mayMerge(game: Pipeline, player: Player): boolean {
+  return player.canMerge || game.approvals.some(({ by, target }) =>
+    target === player.id && by !== target && game.players.some((p) => p.id === by && p.canMerge));
 }

@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 
 import type { Area } from '../../src/game/areas.ts';
 import { Game, newPlayer, SPRINT_COUNT, type Player } from '../../src/game/game.ts';
+import { enterDevelopment, enterRetro } from './helpers.ts';
 
 function player(n: number): Player {
   return newPlayer(`player-${n}`, `プレイヤー${n}`, `token-${n}`);
@@ -122,10 +123,10 @@ describe('§8 ゲームの準備', () => {
       assert.equal(game.sprint, 1);
     });
 
-    it('ホストが始めると、全員に役職が割り当てられ、開発フェーズに入る（§8-3、§8-7）', () => {
+    it('ホストが始めると、全員に役職が割り当てられ、PM選出に入る（§8-3、§8-7）', () => {
       const game = gameWith(3);
       assert.deepEqual(game.start('player-1'), { ok: true, value: undefined });
-      assert.equal(game.phase, 'DEVELOPMENT');
+      assert.equal(game.phase, 'ELECTION');
       // 乱数 0 のとき、3人目が産業スパイになる（roles.test.ts）
       assert.deepEqual(game.players.map((p) => p.role), ['ENGINEER', 'ENGINEER', 'SPY']);
     });
@@ -155,6 +156,7 @@ describe('§9 Phase 4 開発フェーズ', () => {
   function startedGame(): Game {
     const game = gameWith(3);
     assert.ok(game.start('player-1').ok);
+    enterDevelopment(game);
     return game;
   }
 
@@ -166,7 +168,7 @@ describe('§9 Phase 4 開発フェーズ', () => {
     const me = game.players[0]!;
     assert.equal(me.hand.length, 2);
     // クラッカーがいないので、選んだ行動がそのまま実行される
-    assert.deepEqual(me.submission, { chosen: action, executed: action });
+    assert.deepEqual(me.submission, { chosen: action, executed: action, handIndex: 0 });
   });
 
   it('1スプリントに出せるのは1枚だけ', () => {
@@ -177,7 +179,7 @@ describe('§9 Phase 4 開発フェーズ', () => {
       error: 'このスプリントのカードはもう出しています',
     });
     assert.equal(game.players[0]!.hand.length, 2);
-    assert.equal(game.players[0]!.submission?.chosen.area, 'FRONTEND');
+    assert.deepEqual(game.players[0]!.submission?.chosen, { card: 'IMPLEMENT', area: 'FRONTEND', injectBug: false });
   });
 
   it('手札にないカードは出せない', () => {
@@ -210,6 +212,7 @@ describe('§5.7 産業スパイ', () => {
     assert.ok(game.start('player-1').ok);
     // 乱数 0 のとき、3人目が産業スパイ
     assert.equal(game.players[2]!.role, 'SPY');
+    enterDevelopment(game);
     return game;
   }
 
@@ -244,15 +247,18 @@ function controlledGame() {
   const game = new Game('ABC234', player(1), () => value);
   for (let n = 2; n <= 3; n++) assert.ok(game.join(player(n)).ok);
   assert.ok(game.start('player-1').ok);
+  enterDevelopment(game);
   return { game, setRandom: (v: number) => (value = v) };
 }
 
 /** 全員が、参加した順に areas[i] へ通常実装を出す（CI/CD まで進み、レトロスペクティブに入る）。injectBug はスパイ（player-3）の分 */
 function submitAll(game: Game, areas: [Area, Area, Area], injectBug = false) {
+  if (game.phase === 'ELECTION') enterDevelopment(game);
   game.players.forEach((p, i) => {
     const result = game.submit(p.id, { card: 'IMPLEMENT', area: areas[i]!, injectBug: p.role === 'SPY' && injectBug });
     assert.ok(result.ok, result.ok ? '' : result.error);
   });
+  enterRetro(game);
 }
 
 /** 全員が準備完了にする（レトロスペクティブを終え、スプリントを終える） */
@@ -277,7 +283,7 @@ describe('§9 Phase 5 CI/CD', () => {
 
   it('全員が出したら、実行される行動ごとに進捗が進み、参加した順にコミットが残る', () => {
     const { game, setRandom } = controlledGame();
-    setRandom(0.99);
+    setRandom(0.39);
     // 出す順を参加した順と変えても、コミットは参加した順になる
     for (const [id, area] of [
       ['player-3', 'INFRA'],
@@ -286,6 +292,7 @@ describe('§9 Phase 5 CI/CD', () => {
     ] as const) {
       assert.ok(game.submit(id, { card: 'IMPLEMENT', area, injectBug: false }).ok);
     }
+    enterRetro(game);
 
     assert.deepEqual(
       game.areas.map((a) => [a.done, a.bugs]),
@@ -307,12 +314,13 @@ describe('§9 Phase 5 CI/CD', () => {
 
   it('処理するのは選んだ行動ではなく、実行される行動（クラッカーが書き換えたあと）', () => {
     const { game, setRandom } = controlledGame();
-    setRandom(0.99);
+    setRandom(0.39);
     assert.ok(game.submit('player-1', { card: 'IMPLEMENT', area: 'FRONTEND', injectBug: false }).ok);
     assert.ok(game.submit('player-2', { card: 'IMPLEMENT', area: 'FRONTEND', injectBug: false }).ok);
-    // クラッカーはまだいないので、書き換えられたことにする
+    // CI/CD に渡る実行行動を、このテストでは直接差し替える。
     game.players[1]!.submission!.executed = { card: 'IMPLEMENT', area: 'BACKEND', injectBug: false };
     assert.ok(game.submit('player-3', { card: 'IMPLEMENT', area: 'FRONTEND', injectBug: false }).ok);
+    enterRetro(game);
 
     assert.deepEqual(
       game.areas.map((a) => a.done),
@@ -333,7 +341,7 @@ describe('§9 Phase 5 CI/CD', () => {
 
   it('産業スパイが意図的にバグを入れると、そのコミットにバグと意図的であることが記録される（§5.7）', () => {
     const { game, setRandom } = controlledGame();
-    setRandom(0.99);
+    setRandom(0.39);
     submitAll(game, ['FRONTEND', 'BACKEND', 'INFRA'], true);
     assert.deepEqual(
       game.areas.map((a) => a.bugs),
@@ -353,7 +361,7 @@ describe('§9 Phase 5 CI/CD', () => {
 describe('§9 Phase 6 レトロスペクティブ', () => {
   function retroGame() {
     const controlled = controlledGame();
-    controlled.setRandom(0.99);
+    controlled.setRandom(0.39);
     submitAll(controlled.game, ['FRONTEND', 'FRONTEND', 'INFRA']);
     return controlled.game;
   }
@@ -441,17 +449,17 @@ describe('§9 Phase 6 レトロスペクティブ', () => {
 describe('§9 Phase 7 スプリント終了', () => {
   it('全員が準備完了にすると、次のスプリントに進み、手札が3枚に戻り、提出と準備完了が消える', () => {
     const { game, setRandom } = controlledGame();
-    setRandom(0.99);
+    setRandom(0.39);
     playSprint(game, ['FRONTEND', 'BACKEND', 'INFRA']);
 
     assert.equal(game.sprint, 2);
-    assert.equal(game.phase, 'DEVELOPMENT');
+    assert.equal(game.phase, 'ELECTION');
     assert.ok(game.players.every((p) => p.hand.length === 3 && p.submission === undefined && !p.ready));
   });
 
   it('次のスプリントでまたカードを出せ、コミットに新しいスプリント番号が付く', () => {
     const { game, setRandom } = controlledGame();
-    setRandom(0.99);
+    setRandom(0.39);
     playSprint(game, ['FRONTEND', 'BACKEND', 'INFRA']);
     playSprint(game, ['FRONTEND', 'BACKEND', 'INFRA']);
     assert.deepEqual(
@@ -472,9 +480,10 @@ describe('§12 リリース判定', () => {
   /** 最終スプリントの手前まで、バグなしで進める */
   function beforeLastSprint() {
     const controlled = controlledGame();
-    controlled.setRandom(0.99);
+    controlled.setRandom(0.39);
     for (let i = 1; i < SPRINT_COUNT; i++) playSprint(controlled.game, ['FRONTEND', 'BACKEND', 'INFRA']);
     assert.equal(controlled.game.sprint, SPRINT_COUNT);
+    enterDevelopment(controlled.game);
     return controlled;
   }
 
@@ -507,7 +516,7 @@ describe('§12 リリース判定', () => {
 
   it('必要工数を消化できていなければ産業スパイ陣営の勝ち', () => {
     const { game, setRandom } = controlledGame();
-    setRandom(0.99);
+    setRandom(0.39);
     for (let i = 1; i <= SPRINT_COUNT; i++) playSprint(game, ['FRONTEND', 'FRONTEND', 'FRONTEND']);
     assert.equal(game.phase, 'FINISHED');
     assert.equal(game.winner, 'SPIES');

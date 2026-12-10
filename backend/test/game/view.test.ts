@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 
 import { Game, newPlayer, SPRINT_COUNT, type Player } from '../../src/game/game.ts';
 import { privateView, sharedView } from '../../src/game/view.ts';
+import { enterDevelopment, enterRetro } from './helpers.ts';
 
 function player(n: number): Player {
   return newPlayer(`player-${n}`, `プレイヤー${n}`, `token-${n}`);
@@ -18,6 +19,7 @@ function gameWith(count: number): Game {
 function startedGame(count: number): Game {
   const game = gameWith(count);
   assert.ok(game.start('player-1').ok);
+  enterDevelopment(game);
   return game;
 }
 
@@ -31,10 +33,12 @@ const ROLES = ['ENGINEER', 'SPY'];
 
 /** 全員が参加した順に通常実装を出す（レトロスペクティブに入る）。産業スパイ（乱数 0 のときは3人目）は意図的にバグを入れる */
 function submitAll(game: Game) {
+  if (game.phase === 'ELECTION') enterDevelopment(game);
   game.players.forEach((p, i) => {
     const area = (['FRONTEND', 'BACKEND', 'INFRA'] as const)[i % 3]!;
     assert.ok(game.submit(p.id, { card: 'IMPLEMENT', area, injectBug: p.role === 'SPY' }).ok);
   });
+  enterRetro(game);
 }
 
 /** 全員がカードを出し、振り返りを終えて、スプリントを終える */
@@ -63,6 +67,13 @@ describe('§10 情報の公開範囲', () => {
         hostId: 'player-1',
         sprint: 0,
         sprintCount: 8,
+        turn: 0,
+        revision: 0,
+        deadline: null,
+        pmId: null,
+        election: null,
+        mergeHistory: [],
+        chat: [],
         players: [
           { id: 'player-1', name: 'プレイヤー1', connected: false, canMerge: false, submitted: false, ready: false },
           { id: 'player-2', name: 'プレイヤー2', connected: false, canMerge: false, submitted: false, ready: false },
@@ -222,11 +233,20 @@ describe('§10 情報の公開範囲', () => {
     it('始まる前は役職がなく、通知もない', () => {
       const game = gameWith(3);
       assert.deepEqual(privateView(game, game.players[1]!), {
+        revision: 0,
         role: null,
+        specialty: null,
         notices: [],
         hand: [],
         submission: null,
         injectedCommitIds: [],
+        confirmed: false,
+        vote: null,
+        passed: false,
+        exchanged: false,
+        managementTarget: null,
+        crack: null,
+        approved: [],
       });
     });
 

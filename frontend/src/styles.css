@@ -42,6 +42,64 @@ button:disabled {
   cursor: default;
 }
 
+.phase-status {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 18px;
+  color: var(--dim);
+}
+
+.phase-form, .sprint-details {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+}
+
+.phase-form label {
+  display: grid;
+  gap: 4px;
+}
+
+.phase-form input, .phase-form select {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px;
+  color: var(--text);
+  background: var(--sheet);
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  font: inherit;
+}
+
+.sprint-details {
+  margin: 0 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.sprint-details summary {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.chat-summary {
+  color: var(--dim);
+}
+
+.chat-log {
+  max-height: 180px;
+  padding: 0 0 0 20px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.ability-history li {
+  padding: 8px 12px;
+}
+
 /* 開発領域ごとの色（ブランチの線、コミットの点） */
 .lane-FRONTEND {
   --lane: #8ab4ff;
