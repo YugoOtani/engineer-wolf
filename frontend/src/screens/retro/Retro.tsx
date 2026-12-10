@@ -30,6 +30,8 @@ export function Retro({ session, shared, me, onChanged, onLeave }: Props) {
     <GameScreen
       shared={shared}
       me={me}
+      session={session}
+      onChanged={onChanged}
       phaseLabel="振り返り"
       status={
         <>
@@ -43,6 +45,7 @@ export function Retro({ session, shared, me, onChanged, onLeave }: Props) {
       <div className="screen-spacer" />
       <ReadyForm
         session={session}
+        turn={shared.turn}
         ready={ready}
         players={shared.players}
         onChanged={onChanged}

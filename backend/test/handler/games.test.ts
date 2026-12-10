@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { PubSub } from '../../src/util/pubsub.ts';
-import { authHeaders, fixedApp, postJson, postStart, setupGame, type App, type Creds } from './helpers.ts';
+import { authHeaders, commandForAll, enterDevelopment, fixedApp, postJson, postStart, setupGame, type App, type Creds } from './helpers.ts';
 
 describe('POST /api/games', () => {
   it('名前を送ると、作った人の gameId、playerId、token が返る', async () => {
@@ -130,6 +130,7 @@ describe('POST /api/games/:gameId/actions', () => {
     const app = fixedApp();
     const players = await setupGame(app, 3);
     await postStart(app, 'ABC234', authHeaders(players[0]!));
+    await enterDevelopment(app, players);
     return { app, players };
   }
 
@@ -171,9 +172,11 @@ describe('POST /api/games/:gameId/actions', () => {
   it('全員が最終スプリントまで出して振り返りを終えると、ゲームが終わり、共有データにリリース判定の結果が載る', async () => {
     const { app, players } = await startedGame();
     for (let sprint = 1; sprint <= 8; sprint++) {
+      if (sprint > 1) await enterDevelopment(app, players);
       for (const me of players) {
         assert.equal((await postAction(app, me, { card: 'IMPLEMENT', area: 'BACKEND', injectBug: false })).status, 204);
       }
+      await commandForAll(app, players, { kind: 'READY' });
       for (const me of players) assert.equal((await postReady(app, me)).status, 204);
     }
     const shared = await (await get(app, '/api/games/ABC234/shared', authHeaders(players[0]!))).json();
@@ -209,6 +212,7 @@ describe('POST /api/games/:gameId/ready・DELETE /api/games/:gameId/ready', () =
     const app = fixedApp();
     const players = await setupGame(app, 3);
     await postStart(app, 'ABC234', authHeaders(players[0]!));
+    await enterDevelopment(app, players);
     for (const me of players) {
       await app.request('/api/games/ABC234/actions', {
         method: 'POST',
@@ -216,6 +220,7 @@ describe('POST /api/games/:gameId/ready・DELETE /api/games/:gameId/ready', () =
         body: JSON.stringify({ card: 'IMPLEMENT', area: 'BACKEND', injectBug: false }),
       });
     }
+    await commandForAll(app, players, { kind: 'READY' });
     return { app, players };
   }
 
@@ -238,11 +243,11 @@ describe('POST /api/games/:gameId/ready・DELETE /api/games/:gameId/ready', () =
     assert.deepEqual((await shared(app, me)).players.map((p) => p.ready), [false, false, false]);
   });
 
-  it('全員が準備完了にすると、次のスプリントの開発フェーズに入る', async () => {
+  it('全員が準備完了にすると、次のスプリントのPM選出に入る', async () => {
     const { app, players } = await retroGame();
     for (const me of players) assert.equal((await postReady(app, me)).status, 204);
     const { phase, sprint } = await shared(app, players[0]!);
-    assert.equal(phase, 'DEVELOPMENT');
+    assert.equal(phase, 'ELECTION');
     assert.equal(sprint, 2);
   });
 
@@ -307,6 +312,13 @@ describe('GET /api/games/:gameId/shared', () => {
       hostId: 'player-1',
       sprint: 0,
       sprintCount: 8,
+      turn: 0,
+      revision: 2,
+      deadline: null,
+      pmId: null,
+      election: null,
+      mergeHistory: [],
+      chat: [],
       players: [
         { id: 'player-1', name: 'P1', connected: false, canMerge: false, submitted: false, ready: false },
         { id: 'player-3', name: 'P2', connected: false, canMerge: false, submitted: false, ready: false },
@@ -325,7 +337,7 @@ describe('GET /api/games/:gameId/shared', () => {
     await postStart(app, 'ABC234', authHeaders(players[0]!));
     const text = await (await get(app, '/api/games/ABC234/shared', authHeaders(players[1]!))).text();
 
-    assert.match(text, /"phase":"DEVELOPMENT"/);
+    assert.match(text, /"phase":"ELECTION"/);
     for (const p of players) assert.ok(!text.includes(p.token));
     assert.ok(!text.includes('SPY') && !text.includes('ENGINEER'));
   });
@@ -351,11 +363,20 @@ describe('GET /api/games/:gameId/private', () => {
     const res = await get(app, '/api/games/ABC234/private', authHeaders(host!));
     assert.equal(res.status, 200);
     assert.deepEqual(await res.json(), {
+      revision: 1,
       role: null,
+      specialty: null,
       notices: [],
       hand: [],
       submission: null,
       injectedCommitIds: [],
+      confirmed: false,
+      vote: null,
+      passed: false,
+      exchanged: false,
+      managementTarget: null,
+      crack: null,
+      approved: [],
     });
   });
 

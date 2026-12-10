@@ -5,6 +5,7 @@ import type { Session } from '../../session.ts';
 import { Branches } from '../game/Branches.tsx';
 import { GameScreen } from '../game/GameScreen.tsx';
 import { LeaveButton } from '../game/LeaveButton.tsx';
+import { AbilityHistory } from './AbilityHistory.tsx';
 import { BugHistory } from './BugHistory.tsx';
 import { finalRows } from './finalRows.ts';
 import { RoleReveal } from './RoleReveal.tsx';
@@ -25,6 +26,7 @@ export function Result({ session, shared, onLeave }: Props) {
       <Branches rows={finalRows(shared.areas, shared.result)} />
       <RoleReveal players={shared.players} result={shared.result} myId={session.playerId} />
       <BugHistory commits={shared.commits} players={shared.players} result={shared.result} myId={session.playerId} />
+      <AbilityHistory shared={shared} />
       <div className="screen-spacer" />
       <div className="screen-bottom">
         <LeaveButton onLeave={onLeave} primary />

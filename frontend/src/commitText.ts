@@ -1,7 +1,7 @@
 // コミットを git のように見せるための文字列（ハッシュ、メッセージ）。複数の画面で使う
 
 import type { SharedView } from './api.ts';
-import { AREA_CODES, CARD_COMMIT_TYPES, CARD_LABELS } from './labels.ts';
+import { AREA_CODES, AREA_LABELS, CARD_COMMIT_TYPES, CARD_LABELS } from './labels.ts';
 
 type Commit = SharedView['commits'][number];
 
@@ -16,5 +16,13 @@ export function commitHash(id: number): string {
 
 /** 例: feat(frontend): 通常実装 +1 */
 export function commitMessage(commit: Commit): string {
-  return `${CARD_COMMIT_TYPES[commit.card]}(${AREA_CODES[commit.area]}): ${CARD_LABELS[commit.card]} +${commit.progress}`;
+  const name = `${CARD_COMMIT_TYPES[commit.card]}(${AREA_CODES[commit.area]}): ${CARD_LABELS[commit.card]}`;
+  const result = commit.result;
+  if (!result) return `${name} +${commit.progress}`;
+  switch (result.kind) {
+    case 'NOT_MERGED': return `${name}（マージ未承認）`;
+    case 'FIX': return `${name}（${result.fixed ? '1件修正' : '修正対象なし'}）`;
+    case 'TEST': return `${name}（${result.counts.map(({ area, bugs }) => `${AREA_LABELS[area]} ${bugs}件`).join('、')}）`;
+    case 'REVIEW': return `${name}（${commitHash(result.commitId)} にバグ混入${result.bug ? 'あり' : 'なし'}）`;
+  }
 }

@@ -9,36 +9,21 @@ import { Hono, type Context } from 'hono';
 import { validator } from 'hono/validator';
 
 import type { ErrorResponse } from '../../../shared/api.ts';
-import { AREAS, type Area } from '../game/areas.ts';
-import { CARD_KINDS, type CardKind } from '../game/cards.ts';
 import type { GameService } from '../service/game-service.ts';
 import { errorResponse, PLAYER_ID_HEADER, TOKEN_HEADER, validateAuthHeaders } from './common.ts';
 import { streamChanges } from './sse.ts';
+import { validateAction, validateCommand } from './game-input.ts';
 
 // ゲームを作るとき・参加するときの本文を検証する。value の型がそのまま hc 側のリクエストの型になる
-function validateName(value: { name?: unknown }, c: Context) {
-  if (typeof value.name !== 'string' || value.name === '') {
+function validateName(value: { name?: unknown } | null, c: Context) {
+  if (typeof value?.name !== 'string' || value.name === '') {
     return c.json({ error: '名前を入力してください' } satisfies ErrorResponse, 400);
   }
   return { name: value.name };
 }
 
-// カードを出すときの本文を検証する。手札にあるか、産業スパイか、はゲームのルールなので Game.submit で確かめる
-function validateAction(value: { card?: unknown; area?: unknown; injectBug?: unknown }, c: Context) {
-  if (!isOneOf(value.card, CARD_KINDS)) {
-    return c.json({ error: '出すカードを選んでください' } satisfies ErrorResponse, 400);
-  }
-  if (!isOneOf(value.area, AREAS)) {
-    return c.json({ error: '作業する開発領域を選んでください' } satisfies ErrorResponse, 400);
-  }
-  if (typeof value.injectBug !== 'boolean') {
-    return c.json({ error: 'バグを入れるかどうかを選んでください' } satisfies ErrorResponse, 400);
-  }
-  return { card: value.card satisfies CardKind, area: value.area satisfies Area, injectBug: value.injectBug };
-}
-
-function isOneOf<T extends string>(value: unknown, choices: readonly T[]): value is T {
-  return choices.some((choice) => choice === value);
+function validateSharedQuery(value: { poll?: string }): { poll?: '1' } {
+  return value.poll === '1' ? { poll: '1' } : {};
 }
 
 export function gamesRoutes(service: GameService) {
@@ -80,8 +65,16 @@ export function gamesRoutes(service: GameService) {
       .post('/:gameId/actions', validator('header', validateAuthHeaders), validator('json', validateAction), (c) => {
         const gameId = c.req.param('gameId');
         const headers = c.req.valid('header');
-        const action = c.req.valid('json');
-        const result = service.submitAction(gameId, headers[PLAYER_ID_HEADER], headers[TOKEN_HEADER], action);
+        const { turn, ...action } = c.req.valid('json');
+        const result = service.submitAction(gameId, headers[PLAYER_ID_HEADER], headers[TOKEN_HEADER], action, turn);
+        if (!result.ok) return errorResponse(c, result.error);
+        return c.body(null, 204);
+      })
+      .post('/:gameId/commands', validator('header', validateAuthHeaders), validator('json', validateCommand), (c) => {
+        const gameId = c.req.param('gameId');
+        const headers = c.req.valid('header');
+        const { turn, command } = c.req.valid('json');
+        const result = service.command(gameId, headers[PLAYER_ID_HEADER], headers[TOKEN_HEADER], command, turn);
         if (!result.ok) return errorResponse(c, result.error);
         return c.body(null, 204);
       })
@@ -102,10 +95,11 @@ export function gamesRoutes(service: GameService) {
         return c.body(null, 204);
       })
       // 全員に同じ内容の状態（参加者だけが見られる）
-      .get('/:gameId/shared', validator('header', validateAuthHeaders), (c) => {
+      .get('/:gameId/shared', validator('header', validateAuthHeaders), validator('query', validateSharedQuery), (c) => {
         const gameId = c.req.param('gameId');
         const headers = c.req.valid('header');
-        const result = service.getShared(gameId, headers[PLAYER_ID_HEADER], headers[TOKEN_HEADER]);
+        const { poll } = c.req.valid('query');
+        const result = service.getShared(gameId, headers[PLAYER_ID_HEADER], headers[TOKEN_HEADER], poll === '1');
         if (!result.ok) return errorResponse(c, result.error);
         return c.json(result.value, 200);
       })

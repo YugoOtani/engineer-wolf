@@ -1,14 +1,17 @@
 // 選んだ行動を「アクション → 通常実装」のような答えの一覧にする。提出前の確認と、提出したあとの表示で使う
 
 import type { ReviewItem } from '../../components/ReviewList.tsx';
-import { AREA_LABELS, CARD_LABELS } from '../../labels.ts';
+import { commitHash } from '../../commitText.ts';
+import { AREA_LABELS, CARD_LABELS, isImplementation } from '../../labels.ts';
 import type { Draft } from './draft.ts';
 
 export function reviewItems(draft: Draft, isSpy: boolean): ReviewItem[] {
   return [
     { name: 'アクション', value: draft.card === null ? null : CARD_LABELS[draft.card] },
-    { name: '出し先', value: draft.area === null ? null : AREA_LABELS[draft.area] },
-    ...(isSpy ? [{ name: '仕込み', value: injectLabel(draft.injectBug) }] : []),
+    draft.card === 'REVIEW'
+      ? { name: '対象コミット', value: draft.commitId === null ? null : commitHash(draft.commitId) }
+      : { name: '出し先', value: draft.area === null ? null : AREA_LABELS[draft.area] },
+    ...(isSpy && isImplementation(draft.card) ? [{ name: '仕込み', value: injectLabel(draft.injectBug) }] : []),
   ];
 }
 

@@ -6,6 +6,7 @@
 import type { Action } from '../game/cards.ts';
 import { Game, newPlayer, type Player } from '../game/game.ts';
 import { randomIds } from '../game/ids.ts';
+import type { Command } from '../game/sprint.ts';
 import { privateView, sharedView, type PrivateView, type SharedView } from '../game/view.ts';
 import type { GameStore } from '../repository/store.ts';
 import type { Credentials } from '../types/credentials.ts';
@@ -30,6 +31,8 @@ export interface ServiceError {
 export type ServiceResult<T> = Result<T, ServiceError>;
 
 const GAME_NOT_FOUND: ServiceError = { kind: 'NOT_FOUND', message: 'ゲームが見つかりません。ゲームIDを確かめてください' };
+const SAVE_FAILED: ServiceError = { kind: 'UNAVAILABLE', message: 'ゲームの状態を保存できませんでした。もう一度お試しください' };
+const POLLING_PRESENCE_MS = 12_000;
 
 export class GameService {
   readonly #store: GameStore;
@@ -37,7 +40,7 @@ export class GameService {
   readonly #random: Random;
   /** ゲームの変化の購読者。キーはゲームID */
   readonly #changes: PubSub;
-  /** 変化を購読しているプレイヤー（いまつながっている人）。グループはゲームID、メンバーはプレイヤーID */
+  /** SSE で購読中か、定期取得を続けているプレイヤー。 */
   readonly #presence = new Presence();
 
   /**
@@ -59,7 +62,8 @@ export class GameService {
     }
 
     const host = this.#newPlayer(hostName);
-    this.#commit(new Game(gameId, host, this.#random));
+    const saved = this.#commit(new Game(gameId, host, this.#random));
+    if (!saved.ok) return saved;
     return ok({ gameId, playerId: host.id, token: host.token });
   }
 
@@ -70,56 +74,32 @@ export class GameService {
 
     const result = game.join(this.#newPlayer(name));
     if (!result.ok) return err({ kind: 'REJECTED', message: result.error });
-    this.#commit(game);
-    return result;
+    const saved = this.#commit(game);
+    return saved.ok ? result : saved;
   }
 
   /** ゲームを始める（ホストだけ） */
   startGame(gameId: string, playerId: string, token: string): ServiceResult<void> {
-    const found = this.#authenticate(gameId, playerId, token);
-    if (!found.ok) return found;
-    const { game, me } = found.value;
-
-    const result = game.start(me.id);
-    if (!result.ok) return err({ kind: 'REJECTED', message: result.error });
-    this.#commit(game);
-    return result;
+    return this.#mutate(gameId, playerId, token, (game, me) => game.start(me.id));
   }
 
   /** 手札からカードを1枚出し、作業対象を決める（開発フェーズ） */
-  submitAction(gameId: string, playerId: string, token: string, action: Action): ServiceResult<void> {
-    const found = this.#authenticate(gameId, playerId, token);
-    if (!found.ok) return found;
-    const { game, me } = found.value;
+  submitAction(gameId: string, playerId: string, token: string, action: Action, turn?: number): ServiceResult<void> {
+    return this.#mutate(gameId, playerId, token, (game, me) => game.submit(me.id, action), turn);
+  }
 
-    const result = game.submit(me.id, action);
-    if (!result.ok) return err({ kind: 'REJECTED', message: result.error });
-    this.#commit(game);
-    return result;
+  command(gameId: string, playerId: string, token: string, command: Command, turn: number): ServiceResult<void> {
+    return this.#mutate(gameId, playerId, token, (game, me) => game.command(me, command), turn);
   }
 
   /** 振り返りを終えて、次に進む準備ができたことにする（レトロスペクティブ）。全員がそろうとスプリントを終える */
   markReady(gameId: string, playerId: string, token: string): ServiceResult<void> {
-    const found = this.#authenticate(gameId, playerId, token);
-    if (!found.ok) return found;
-    const { game, me } = found.value;
-
-    const result = game.markReady(me.id);
-    if (!result.ok) return err({ kind: 'REJECTED', message: result.error });
-    this.#commit(game);
-    return result;
+    return this.#mutate(gameId, playerId, token, (game, me) => game.markReady(me.id));
   }
 
   /** 準備完了を取り消す（レトロスペクティブ） */
   cancelReady(gameId: string, playerId: string, token: string): ServiceResult<void> {
-    const found = this.#authenticate(gameId, playerId, token);
-    if (!found.ok) return found;
-    const { game, me } = found.value;
-
-    const result = game.cancelReady(me.id);
-    if (!result.ok) return err({ kind: 'REJECTED', message: result.error });
-    this.#commit(game);
-    return result;
+    return this.#mutate(gameId, playerId, token, (game, me) => game.cancelReady(me.id));
   }
 
   /** ゲームから抜ける（開始前だけ）。最後の1人が抜けたら、ゲームを消す */
@@ -130,15 +110,27 @@ export class GameService {
 
     const result = game.leave(me.id);
     if (!result.ok) return err({ kind: 'REJECTED', message: result.error });
-    if (game.players.length === 0) this.#store.delete(game.id);
-    else this.#commit(game);
-    return result;
+    if (game.players.length > 0) {
+      const saved = this.#commit(game);
+      if (saved.ok) this.#presence.removePoll(game.id, me.id);
+      return saved;
+    }
+    try {
+      this.#store.delete(game.id);
+      this.#presence.removePoll(game.id, me.id);
+      return ok(undefined);
+    } catch (cause) {
+      return this.#saveError(cause);
+    }
   }
 
   /** 全員に同じ内容の状態。参加者だけが見られる */
-  getShared(gameId: string, playerId: string, token: string): ServiceResult<SharedView> {
+  getShared(gameId: string, playerId: string, token: string, poll = false): ServiceResult<SharedView> {
     const found = this.#authenticate(gameId, playerId, token);
     if (!found.ok) return found;
+    if (poll && this.#presence.refreshPoll(gameId, found.value.me.id, Date.now() + POLLING_PRESENCE_MS)) {
+      this.#changes.publish(gameId);
+    }
     return ok(sharedView(found.value.game, this.#presence.members(gameId)));
   }
 
@@ -167,10 +159,41 @@ export class GameService {
     });
   }
 
-  // 変えたゲームを保存し、そのゲームを購読している人に知らせる
-  #commit(game: Game): void {
-    this.#store.save(game);
+  expirePresence(): void {
+    for (const gameId of this.#presence.expirePolls(Date.now())) this.#changes.publish(gameId);
+  }
+
+  #mutate(
+    gameId: string, playerId: string, token: string,
+    apply: (game: Game, me: Player) => Result<void>, turn?: number,
+  ): ServiceResult<void> {
+    const found = this.#authenticate(gameId, playerId, token);
+    if (!found.ok) return found;
+    const { game, me } = found.value;
+    if (turn !== undefined && turn !== game.turn) {
+      return err({ kind: 'REJECTED', message: 'フェーズが進みました。現在の画面で操作してください' });
+    }
+
+    const result = apply(game, me);
+    if (!result.ok) return err({ kind: 'REJECTED', message: result.error });
+    return this.#commit(game);
+  }
+
+  // 保存できたゲームの変更だけを通知する。
+  #commit(game: Game): ServiceResult<void> {
+    game.revision += 1;
+    try {
+      this.#store.save(game);
+    } catch (cause) {
+      return this.#saveError(cause);
+    }
     this.#changes.publish(game.id);
+    return ok(undefined);
+  }
+
+  #saveError(cause: unknown): ServiceResult<never> {
+    console.error('ゲームの保存に失敗しました', cause);
+    return err(SAVE_FAILED);
   }
 
   // つながったことを記録し、新しくつながった人なら知らせる。切れたことを記録する関数を返す（2回目からは何もしない）

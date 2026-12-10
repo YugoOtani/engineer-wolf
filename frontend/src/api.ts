@@ -46,6 +46,10 @@ export type SharedView = InferResponseType<(typeof api.games)[':gameId']['shared
 /** 本人だけに見せる状態（GET /private） */
 export type PrivateView = InferResponseType<(typeof api.games)[':gameId']['private']['$get'], 200>;
 
+export type GameCommand = NonNullable<import('hono/client').InferRequestType<
+  (typeof api.games)[':gameId']['commands']['$post']
+>['json']>['command'];
+
 /**
  * 本人の確認が要る API に付けるヘッダー。
  * ヘッダー名を間違えると hc の型でエラーになるので、backend と定数を共有しなくてよい。

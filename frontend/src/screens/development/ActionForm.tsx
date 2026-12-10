@@ -8,9 +8,11 @@ import { Dock } from '../../components/Dock.tsx';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { QuestionTabs } from '../../components/QuestionTabs.tsx';
 import type { Session } from '../../session.ts';
+import { isImplementation } from '../../labels.ts';
 import { AreaQuestion } from './AreaQuestion.tsx';
 import { CardQuestion } from './CardQuestion.tsx';
-import type { Draft } from './draft.ts';
+import { CommitQuestion } from './CommitQuestion.tsx';
+import { EMPTY_DRAFT, type Draft } from './draft.ts';
 import { InjectQuestion } from './InjectQuestion.tsx';
 import { questionTabs, type Step } from './questionTabs.ts';
 import { SubmitQuestion } from './SubmitQuestion.tsx';
@@ -19,34 +21,43 @@ interface Props {
   session: Session;
   hand: PrivateView['hand'];
   areas: SharedView['areas'];
+  commits: SharedView['commits'];
+  turn: number;
   isSpy: boolean;
   draft: Draft;
   onDraftChange: (draft: Draft) => void;
   onSubmitted: () => void;
 }
 
-export function ActionForm({ session, hand, areas, isSpy, draft, onDraftChange, onSubmitted }: Props) {
+export function ActionForm({ session, hand, areas, commits, turn, isSpy, draft, onDraftChange, onSubmitted }: Props) {
   const [step, setStep] = useState<Step>('card');
   const [error, setError] = useState<string | null>(null);
   const tabs = questionTabs(draft, isSpy);
 
   /** 答えを下書きに入れ、次の質問へ進む */
   function answer(next: Partial<Draft>) {
-    onDraftChange({ ...draft, ...next });
-    setStep(tabs[tabs.findIndex((t) => t.key === step) + 1]?.key ?? 'submit');
+    const updated = { ...(next.card === undefined ? draft : EMPTY_DRAFT), ...next };
+    onDraftChange(updated);
+    const nextTabs = questionTabs(updated, isSpy);
+    setStep(nextTabs[nextTabs.findIndex((t) => t.key === step) + 1]?.key ?? 'submit');
   }
 
   function restart() {
-    onDraftChange({ card: null, area: null, injectBug: null });
+    onDraftChange(EMPTY_DRAFT);
     setStep('card');
   }
 
   async function submit() {
-    if (draft.card === null || draft.area === null) return;
+    const { card, area, commitId } = draft;
+    if (card === null) return;
+    const json = card === 'REVIEW'
+      ? commitId === null ? null : { card, commitId, injectBug: false, turn }
+      : area === null ? null : { card, area, injectBug: isImplementation(card) && (draft.injectBug ?? false), turn };
+    if (json === null) return;
     const res = await api.games[':gameId'].actions.$post({
       param: { gameId: session.gameId },
       header: authHeaders(session),
-      json: { card: draft.card, area: draft.area, injectBug: draft.injectBug ?? false },
+      json,
     });
     if (!res.ok) {
       setError((await res.json()).error);
@@ -59,9 +70,9 @@ export function ActionForm({ session, hand, areas, isSpy, draft, onDraftChange, 
   return (
     <Dock label="カードを出す" header={<QuestionTabs tabs={tabs} current={step} onSelect={setStep} />}>
       {step === 'card' && <CardQuestion hand={hand} selected={draft.card} onSelect={(card) => answer({ card })} />}
-      {step === 'area' && (
-        <AreaQuestion areas={areas} selected={draft.area} onSelect={(area) => answer({ area })} />
-      )}
+      {step === 'area' && (draft.card === 'REVIEW'
+        ? <CommitQuestion commits={commits} selected={draft.commitId} onSelect={(commitId) => answer({ commitId })} />
+        : <AreaQuestion areas={areas} selected={draft.area} onSelect={(area) => answer({ area })} />)}
       {step === 'inject' && <InjectQuestion selected={draft.injectBug} onSelect={(injectBug) => answer({ injectBug })} />}
       {step === 'submit' && <SubmitQuestion draft={draft} isSpy={isSpy} onSubmit={submit} onRestart={restart} />}
       <ErrorMessage message={error} />

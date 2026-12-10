@@ -6,6 +6,7 @@ import { GameService } from '../../src/service/game-service.ts';
 import type { IdGenerator } from '../../src/types/ids.ts';
 import type { Result } from '../../src/types/result.ts';
 import { PubSub } from '../../src/util/pubsub.ts';
+import { enterDevelopment, enterRetro } from '../game/helpers.ts';
 
 /** 成功していることを確かめて中身を取り出す */
 function unwrap<T, E>(result: Result<T, E>): T {
@@ -120,13 +121,13 @@ describe('§8 ゲームの準備', () => {
       return { store, service, players: [host, ...others] };
     }
 
-    it('ホストが始めると、保存されたゲームが開発フェーズに入り、全員に役職が付く', () => {
+    it('ホストが始めると、保存されたゲームがPM選出に入り、全員に役職が付く', () => {
       const { store, service, players } = gameWithThree();
       const [host] = players;
       assert.ok(service.startGame('ABC234', host!.playerId, host!.token).ok);
 
       const game = store.get('ABC234');
-      assert.equal(game?.phase, 'DEVELOPMENT');
+      assert.equal(game?.phase, 'ELECTION');
       assert.ok(game?.players.every((p) => p.role !== undefined));
     });
 
@@ -162,6 +163,7 @@ describe('§9 Phase 4 カードを出す', () => {
     const host = unwrap(service.createGame('P1'));
     const others = ['P2', 'P3'].map((name) => unwrap(service.joinGame('ABC234', name)));
     unwrap(service.startGame('ABC234', host.playerId, host.token));
+    enterDevelopment(store.get('ABC234')!);
     return { store, service, players: [host, ...others] };
   }
 
@@ -173,7 +175,7 @@ describe('§9 Phase 4 カードを出す', () => {
     count = 0;
 
     unwrap(service.submitAction('ABC234', me.playerId, me.token, IMPLEMENT_FRONTEND));
-    assert.equal(store.get('ABC234')?.players[0]?.submission?.chosen.area, 'FRONTEND');
+    assert.deepEqual(store.get('ABC234')?.players[0]?.submission?.chosen, IMPLEMENT_FRONTEND);
     assert.equal(count, 1);
   });
 
@@ -208,9 +210,12 @@ describe('§9 Phase 6 振り返りの準備完了', () => {
     const others = ['P2', 'P3'].map((name) => unwrap(service.joinGame('ABC234', name)));
     const players = [host, ...others];
     unwrap(service.startGame('ABC234', host.playerId, host.token));
+    const game = store.get('ABC234')!;
+    enterDevelopment(game);
     for (const p of players) {
       unwrap(service.submitAction('ABC234', p.playerId, p.token, { card: 'IMPLEMENT', area: 'INFRA', injectBug: false }));
     }
+    enterRetro(game);
     return { store, service, players };
   }
 

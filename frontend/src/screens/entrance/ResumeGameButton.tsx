@@ -19,6 +19,7 @@ export function ResumeGameButton({ session, onEnter }: Props) {
 
   async function resume() {
     const res = await api.games[':gameId'].shared.$get({
+      query: {},
       param: { gameId: session.gameId },
       header: authHeaders(session),
     });

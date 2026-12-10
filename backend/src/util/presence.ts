@@ -6,6 +6,36 @@
 export class Presence {
   /** グループ → メンバー → つながっている本数（0本になったメンバーは消す） */
   readonly #counts = new Map<string, Map<string, number>>();
+  /** 定期取得しているメンバーは、締切まで接続1本として扱う。 */
+  readonly #polls = new Map<string, Map<string, number>>();
+
+  refreshPoll(group: string, member: string, deadline: number): boolean {
+    let members = this.#polls.get(group);
+    if (!members) {
+      members = new Map();
+      this.#polls.set(group, members);
+    }
+    const firstPoll = !members.has(member);
+    members.set(member, deadline);
+    return firstPoll && this.connect(group, member);
+  }
+
+  expirePolls(now: number): Set<string> {
+    const changed = new Set<string>();
+    for (const [group, members] of this.#polls) {
+      for (const [member, deadline] of members) {
+        if (deadline <= now && this.removePoll(group, member)) changed.add(group);
+      }
+    }
+    return changed;
+  }
+
+  removePoll(group: string, member: string): boolean {
+    const members = this.#polls.get(group);
+    if (!members?.delete(member)) return false;
+    if (members.size === 0) this.#polls.delete(group);
+    return this.disconnect(group, member);
+  }
 
   /** つながったことを記録する。つながっていなかったメンバーが、これでつながったなら true */
   connect(group: string, member: string): boolean {

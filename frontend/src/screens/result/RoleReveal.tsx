@@ -22,7 +22,7 @@ export function RoleReveal({ players, result, myId }: Props) {
               <span className="role-grid-name">{p.id === myId ? `${p.name}（あなた）` : p.name}</span>
               {revealed !== undefined && (
                 <span className="role-grid-role" title={TEAM_LABELS[revealed.team]}>
-                  {ROLE_LABELS[revealed.role]}
+                  {ROLE_LABELS[revealed.role]}{revealed.specialty && `（${ROLE_LABELS[revealed.specialty]}）`}
                 </span>
               )}
             </li>

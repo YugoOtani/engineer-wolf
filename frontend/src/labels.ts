@@ -9,13 +9,33 @@ type CardKind = PrivateView['hand'][number];
 
 export const ROLE_LABELS = {
   ENGINEER: 'エンジニア',
+  FRONTEND_ENGINEER: 'フロントエンドエンジニア',
+  BACKEND_ENGINEER: 'バックエンドエンジニア',
+  INFRA_ENGINEER: 'インフラエンジニア',
+  FULLSTACK: 'フルスタックエンジニア',
+  INCOMPETENT: '無能',
+  IT: '情報システム担当',
+  QA: 'QAエンジニア',
+  SECURITY: 'セキュリティエンジニア',
   SPY: '産業スパイ',
+  CRACKER: 'クラッカー',
+  INSIDER: '内通者',
 } as const satisfies Record<Role, string>;
 
 /** 役職の所属陣営（§4）。本人の役職から陣営を出すときに使う */
 export const ROLE_TEAMS = {
   ENGINEER: 'COMPANY',
+  FRONTEND_ENGINEER: 'COMPANY',
+  BACKEND_ENGINEER: 'COMPANY',
+  INFRA_ENGINEER: 'COMPANY',
+  FULLSTACK: 'COMPANY',
+  INCOMPETENT: 'COMPANY',
+  IT: 'COMPANY',
+  QA: 'COMPANY',
+  SECURITY: 'COMPANY',
   SPY: 'SPIES',
+  CRACKER: 'SPIES',
+  INSIDER: 'SPIES',
 } as const satisfies Record<Role, Team>;
 
 export const TEAM_LABELS = {
@@ -38,19 +58,43 @@ export const AREA_CODES = {
 
 export const CARD_LABELS = {
   IMPLEMENT: '通常実装',
+  AI_IMPLEMENT: 'AI実装',
+  TEST: 'テスト',
+  FIX: 'バグ修正',
+  REVIEW: 'コードレビュー',
 } as const satisfies Record<CardKind, string>;
 
 /** カードの効果（§7）。カードを選ぶときに出す */
 export const CARD_DESCRIPTIONS = {
   IMPLEMENT: '進捗 +1・バグ率 1/6',
+  AI_IMPLEMENT: '進捗 +3・バグ率 2/3',
+  TEST: '残存バグ数を調べて公開',
+  FIX: '残存バグを最大1件修正',
+  REVIEW: '過去の実装でバグが入ったか公開',
 } as const satisfies Record<CardKind, string>;
 
 /** カードで増える進捗の見込み（§7.3 基本進捗）。出し先を選ぶときに、出したあとの進捗を薄く重ねるのに使う */
 export const CARD_PROGRESS = {
   IMPLEMENT: 1,
+  AI_IMPLEMENT: 3,
+  TEST: 0,
+  FIX: 0,
+  REVIEW: 0,
 } as const satisfies Record<CardKind, number>;
 
 /** コミットメッセージの種類（feat / fix / test …） */
 export const CARD_COMMIT_TYPES = {
   IMPLEMENT: 'feat',
+  AI_IMPLEMENT: 'feat',
+  TEST: 'test',
+  FIX: 'fix',
+  REVIEW: 'review',
 } as const satisfies Record<CardKind, string>;
+
+export const SPECIALTY_AREA = {
+  FRONTEND_ENGINEER: 'FRONTEND', BACKEND_ENGINEER: 'BACKEND', INFRA_ENGINEER: 'INFRA',
+} as const;
+
+export function isImplementation(card: CardKind | null): boolean {
+  return card === 'IMPLEMENT' || card === 'AI_IMPLEMENT';
+}
