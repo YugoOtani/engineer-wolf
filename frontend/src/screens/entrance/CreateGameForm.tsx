@@ -1,22 +1,24 @@
-// ゲームを作るボタン。作った人がホストになる
+// ゲームを作るフォーム。名前を入れて作る。作った人がホストになる
 
 import { useState, type SubmitEvent } from 'react';
 
 import { api } from '../../api.ts';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
+import { TextField } from '../../components/TextField.tsx';
 import type { Session } from '../../session.ts';
 
 interface Props {
   name: string;
+  onNameChange: (name: string) => void;
   onEnter: (session: Session) => void;
 }
 
-export function CreateGameForm({ name, onEnter }: Props) {
+export function CreateGameForm({ name, onNameChange, onEnter }: Props) {
   const [error, setError] = useState<string | null>(null);
 
   async function createGame(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
-    const res = await api.games.$post({ json: { name } });
+    const res = await api.games.$post({ json: { name: name.trim() } });
     if (!res.ok) {
       setError((await res.json()).error);
       return;
@@ -26,7 +28,8 @@ export function CreateGameForm({ name, onEnter }: Props) {
 
   return (
     <form className="form" onSubmit={createGame}>
-      <button type="submit" className="button-primary">
+      <TextField label="名前" value={name} onChange={onNameChange} autoComplete="nickname" required />
+      <button type="submit" className="button-primary" disabled={name.trim() === ''}>
         ゲームを作る
       </button>
       <ErrorMessage message={error} />

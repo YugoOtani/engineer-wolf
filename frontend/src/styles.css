@@ -882,6 +882,33 @@ button:disabled {
   font-weight: 400;
 }
 
+.title-tagline {
+  margin: 0;
+  padding: 0 18px;
+  font-family: var(--font-code);
+  font-size: 12px;
+  color: var(--dim);
+}
+
+.entrance-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 18px 0 6px;
+}
+
+.back-button {
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-family: var(--font-code);
+  font-size: 20px;
+  color: var(--dim);
+}
+
 .game-id {
   margin: 0;
   font-family: var(--font-mono);

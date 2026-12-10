@@ -35,7 +35,7 @@ export function ResumeGameButton({ session, onEnter }: Props) {
   }
 
   return (
-    <div className="screen-bottom">
+    <div className="form">
       {!gone && (
         <button type="button" className="button-secondary" onClick={resume}>
           ゲーム {session.gameId} に戻る

@@ -1,31 +1,31 @@
-// 最初の画面。名前を入れて、ゲームを作るか、ゲームIDを入れて参加する。最後に入ったゲームがあれば、そこに戻ることもできる
+// 入口。まずタイトル画面で作るか参加するかを選び、選んだ方のフォーム（名前は必須）を出す
 
 import { useState } from 'react';
 
 import { Panel } from '../../components/Panel.tsx';
-import { TextField } from '../../components/TextField.tsx';
-import { loadLastSession, type Session } from '../../session.ts';
+import type { Session } from '../../session.ts';
 import { CreateGameForm } from './CreateGameForm.tsx';
+import { EntranceHeader } from './EntranceHeader.tsx';
 import { JoinGameForm } from './JoinGameForm.tsx';
-import { ResumeGameButton } from './ResumeGameButton.tsx';
+import { Title } from './Title.tsx';
+
+export type EntranceMode = 'create' | 'join';
 
 export function Entrance({ onEnter }: { onEnter: (session: Session) => void }) {
-  // 名前は作るときも参加するときも使うので、ここで持つ
+  // 名前は作るときも参加するときも使うので、ここで持つ。タイトルに戻って選び直しても残す
   const [name, setName] = useState('');
-  const [lastSession] = useState(loadLastSession);
+  const [mode, setMode] = useState<EntranceMode | null>(null);
 
+  if (mode === null) return <Title onSelect={setMode} onEnter={onEnter} />;
   return (
     <div className="screen">
-      <h1 className="brand">エンジニア人狼</h1>
-      {lastSession !== null && <ResumeGameButton session={lastSession} onEnter={onEnter} />}
+      <EntranceHeader title={mode === 'create' ? 'ゲームを作る' : 'ゲームに参加する'} onBack={() => setMode(null)} />
       <Panel>
-        <TextField label="名前" value={name} onChange={setName} autoComplete="nickname" />
-      </Panel>
-      <Panel>
-        <CreateGameForm name={name} onEnter={onEnter} />
-      </Panel>
-      <Panel>
-        <JoinGameForm name={name} onEnter={onEnter} />
+        {mode === 'create' ? (
+          <CreateGameForm name={name} onNameChange={setName} onEnter={onEnter} />
+        ) : (
+          <JoinGameForm name={name} onNameChange={setName} onEnter={onEnter} />
+        )}
       </Panel>
     </div>
   );
