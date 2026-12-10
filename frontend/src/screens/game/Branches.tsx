@@ -1,5 +1,5 @@
 // 開発領域ごとの進捗（§3、§10 全員に公開）を、ブランチのように並べる。1工数を1マスで出す。
-// - before: それより前のマスを薄くする（振り返りで、そのスプリントに増えた分を濃く見せる）
+// - before: それより後ろの done までのマスを、そのスプリントで実装された分として緑にし、数字の横に「+2」のように出す（振り返り）
 // - preview: 出したあとの進捗の見込み。増える分を枠だけのマスで重ねる（カードを選んでいるとき）
 // history を渡すと、各ブランチの下にその領域のコミットを並べる。コミットを押すと、その詳細を画面いっぱいに出す
 
@@ -61,6 +61,7 @@ export function Branches({ rows, aside, history }: Props) {
 
 function Branch({ row, children }: { row: BranchRow; children?: ReactNode }) {
   const after = Math.min(row.required, row.preview ?? row.done);
+  const gained = row.before === undefined ? 0 : row.done - row.before;
   return (
     <div className={`branch lane-${row.area}${row.selected ? ' is-selected' : ''}`}>
       <span className="branch-line">
@@ -84,6 +85,7 @@ function Branch({ row, children }: { row: BranchRow; children?: ReactNode }) {
           ))}
         </span>
         <span>{after > row.done ? `${row.done}→${after}/${row.required}` : `${row.done}/${row.required}`}</span>
+        {gained > 0 && <b className="branch-gain">+{gained}</b>}
       </span>
       {children}
     </div>
@@ -92,8 +94,8 @@ function Branch({ row, children }: { row: BranchRow; children?: ReactNode }) {
 
 /** k 番目のマスの状態（CSS のクラス名） */
 function cellState(k: number, done: number, before: number | undefined, after: number): string {
-  if (k < (before ?? 0)) return 'is-before';
-  if (k < done) return 'is-done';
+  if (k < (before ?? done)) return 'is-done';
+  if (k < done) return 'is-gained';
   if (k < after) return 'is-preview';
   return '';
 }

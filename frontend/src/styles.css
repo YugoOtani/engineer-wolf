@@ -337,9 +337,18 @@ button:disabled {
   background: var(--lane);
 }
 
-.cell.is-before {
-  background: var(--lane);
-  opacity: 0.45;
+.cell.is-gained {
+  background: var(--good);
+  box-shadow: 0 0 6px var(--good);
+}
+
+/* そのスプリントで増えた進捗。数字の横に目立たせて出す */
+.branch-gain {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--good);
+  color: var(--bg);
+  font-weight: 800;
 }
 
 .cell.is-preview {

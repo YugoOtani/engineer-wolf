@@ -1,5 +1,5 @@
 // そのスプリントを終えた時点の、開発領域ごとの進捗（§10 全員に公開）。
-// 前のスプリントの終わりまでの分を before にして、そのスプリントで増えた分を濃く見せ、右上に「+2」のように出す
+// 前のスプリントの終わりまでの分を before にして、そのスプリントで増えた分を緑で見せ、数字の横に「+2」のように出す
 
 import type { SharedView } from '../../api.ts';
 import type { BranchRow } from '../game/Branches.tsx';
@@ -10,14 +10,11 @@ export function sprintRows(areas: SharedView['areas'], progress: SharedView['pro
   const now = doneAt(progress, sprint);
   const before = doneAt(progress, sprint - 1);
   return areas.map((a) => {
-    const done = now.get(a.area) ?? a.done;
-    const gained = done - (before.get(a.area) ?? 0);
     return {
       area: a.area,
       required: a.required,
-      done,
+      done: now.get(a.area) ?? a.done,
       before: before.get(a.area) ?? 0,
-      ...(gained > 0 && { status: { text: `+${gained}`, tone: 'good' as const } }),
     };
   });
 }
