@@ -1,14 +1,13 @@
-// 開始前の待合室。ゲームID、参加者、ルール（スプリント数・必要工数・役職の構成）を並べる。
-// ホストには設定と、ゲームを始めるボタンを出す。始めるボタンと抜けるボタンは画面の下に固定する
+// 開始前の待合室。ゲームIDと参加者を大きく出す。ルールは出さず、ホストには「ルールを変更」でルールの画面を開かせる。
+// ホストにはゲームを始めるボタンも出す。始めるボタンと抜けるボタンは画面の下に固定する
 
 import { useState } from 'react';
 
 import type { SharedView } from '../../api.ts';
 import type { Session } from '../../session.ts';
-import { GameSettingsSummary } from './GameSettingsSummary.tsx';
 import { LeaveGameButton } from './LeaveGameButton.tsx';
 import { PlayerList } from './PlayerList.tsx';
-import { SettingsForm } from './SettingsForm.tsx';
+import { RulesScreen } from './RulesScreen.tsx';
 import { StartGameButton } from './StartGameButton.tsx';
 
 interface Props {
@@ -21,8 +20,11 @@ interface Props {
 }
 
 export function Lobby({ session, shared, onChanged, onLeave }: Props) {
-  const [editing, setEditing] = useState(false);
+  const [editingRules, setEditingRules] = useState(false);
   const isHost = shared.hostId === session.playerId;
+  if (isHost && editingRules) {
+    return <RulesScreen session={session} shared={shared} onChanged={onChanged} onBack={() => setEditingRules(false)} />;
+  }
   return (
     <div className="screen">
       <header className="lobby-head">
@@ -30,17 +32,12 @@ export function Lobby({ session, shared, onChanged, onLeave }: Props) {
         <span className="game-id">{shared.gameId}</span>
       </header>
       <PlayerList players={shared.players} hostId={shared.hostId} myId={session.playerId} />
-      <GameSettingsSummary settings={shared.settings} />
-      {isHost && (editing ? (
-        <SettingsForm session={session} settings={shared.settings} playerCount={shared.players.length}
-          onSaved={() => { setEditing(false); onChanged(); }} />
-      ) : (
-        <button type="button" className="button-quiet" onClick={() => setEditing(true)}>ルールを変える</button>
-      ))}
       <div className="screen-spacer" />
       <div className="screen-bottom lobby-actions">
-        {isHost ? <StartGameButton session={session} onStarted={onChanged} />
-          : <p className="lobby-waiting">ホストが始めるのを待っています</p>}
+        {isHost ? <>
+          <button type="button" className="button-quiet" onClick={() => setEditingRules(true)}>ルールを変更</button>
+          <StartGameButton session={session} onStarted={onChanged} />
+        </> : <p className="lobby-waiting">ホストが始めるのを待っています</p>}
         <LeaveGameButton session={session} onLeave={onLeave} />
       </div>
     </div>

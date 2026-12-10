@@ -912,9 +912,9 @@ button:disabled {
 .game-id {
   margin: 0;
   font-family: var(--font-mono);
-  font-size: 32px;
+  font-size: 44px;
   font-weight: 700;
-  letter-spacing: 4px;
+  letter-spacing: 6px;
   color: var(--gold);
 }
 
@@ -924,24 +924,25 @@ button:disabled {
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   font-family: var(--font-code);
+  font-size: 15px;
 }
 
 .player-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  min-height: 32px;
-  padding: 0 8px;
-  border-radius: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 8px;
   background: var(--bg);
 }
 
 .player-tags {
   display: flex;
   gap: 6px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dim);
 }
 
@@ -1433,11 +1434,21 @@ button:disabled {
 
 /* ---- ロビーの設定 ---- */
 
+/* ゲームIDは参加者に読み上げて伝えるので、真ん中に大きく出す */
 .lobby-head {
   display: flex;
-  align-items: baseline;
-  gap: 12px;
-  padding: 8px 18px 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 24px 18px 12px;
+}
+
+.rules-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 18px 0 6px;
 }
 
 .lobby-label {
@@ -1460,49 +1471,7 @@ button:disabled {
   color: var(--dim);
 }
 
-.settings-summary {
-  margin: 0;
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 4px 12px;
-  font-family: var(--font-code);
-}
-
-.settings-summary dt {
-  color: var(--dim);
-}
-
-.settings-summary dd {
-  margin: 0;
-}
-
-.role-chips {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.role-chips li {
-  padding: 0 6px;
-  border-radius: 4px;
-  background: var(--bg);
-}
-
-.role-chips li.team-SPIES {
-  box-shadow: inset 0 0 0 1px var(--bug);
-}
-
 .settings-form {
-  margin: 0 12px;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--panel);
-  display: flex;
-  flex-direction: column;
   gap: 10px;
   font-family: var(--font-code);
 }
@@ -1516,9 +1485,29 @@ button:disabled {
   gap: 6px;
 }
 
-.settings-group legend {
+.settings-group-head {
+  box-sizing: border-box;
+  width: 100%;
   padding: 0 0 6px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
   color: var(--dim);
+}
+
+.settings-auto {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: transparent;
+}
+
+.settings-auto[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+  cursor: default;
 }
 
 .settings-rest {
@@ -1526,44 +1515,45 @@ button:disabled {
   color: var(--dim);
 }
 
-.segmented {
+.picker {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4px;
-}
-
-.segmented button {
-  min-height: 40px;
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  background: transparent;
-}
-
-.segmented button[aria-pressed='true'] {
-  background: var(--raised);
-  border-color: var(--accent);
-}
-
-.stepper {
-  display: grid;
-  grid-template-columns: 1fr 44px 40px 44px;
+  grid-template-columns: minmax(0, 1fr) 180px;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
 }
 
-.stepper-button {
-  height: 40px;
+/* 数を横に並べる。左右に数の半分の幅を残した余白を置き、端の数も真ん中に持ってこられるようにする。吸着はさせない */
+.picker-track {
+  --item: 40px;
+  display: flex;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  padding-inline: calc(50% - var(--item) / 2);
   border: 1px solid var(--line-strong);
   border-radius: 8px;
+  background: var(--sheet);
+  mask-image: linear-gradient(to right, transparent, #000 25%, #000 75%, transparent);
+}
+
+.picker-track::-webkit-scrollbar {
+  display: none;
+}
+
+.picker-item {
+  flex: 0 0 var(--item);
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
   background: transparent;
-  font-size: 18px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
 }
 
-.stepper-button:disabled {
-  opacity: 0.35;
-}
-
-.stepper-value {
-  text-align: center;
+.picker-item[aria-pressed='true'] {
+  background: var(--raised);
+  color: var(--text);
   font-weight: 700;
+  font-size: 16px;
 }
