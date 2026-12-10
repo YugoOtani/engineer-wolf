@@ -2,8 +2,10 @@
 import type { Context } from 'hono';
 
 import type { ErrorResponse } from '../../../shared/api.ts';
-import { AREAS } from '../game/areas.ts';
+import { AREAS, type RequiredWork } from '../game/areas.ts';
 import { CARD_KINDS, type Action } from '../game/cards.ts';
+import { ROLES, type RoleCounts } from '../game/roles.ts';
+import type { GameSettings } from '../game/settings.ts';
 import { CRACK_OPERATIONS, type Command, type CrackOperation } from '../game/sprint.ts';
 
 export function validateAction(value: unknown, c: Context) {
@@ -45,8 +47,42 @@ function readCommand(value: Record<string, unknown>): Command | undefined {
     case 'EXCHANGE':
       return isSlot(value.slot) ? { kind: 'EXCHANGE', slot: value.slot } : undefined;
     case 'CHAT':
-      return typeof value.message === 'string' ? { kind: 'CHAT', message: value.message } : undefined;
+      return readChat(value);
   }
+}
+
+function readChat(value: Record<string, unknown>): Command | undefined {
+  const { message, to } = value;
+  if (typeof message !== 'string') return undefined;
+  if (to === undefined) return { kind: 'CHAT', message };
+  return typeof to === 'string' && to ? { kind: 'CHAT', message, to } : undefined;
+}
+
+/** 開始前の設定。数の範囲は game/settings.ts で確かめる */
+export function validateSettings(value: unknown, c: Context) {
+  if (!isRecord(value) || !isCount(value.sprintCount)) return invalid(c, 'スプリント数を入力してください');
+  const required = value.required === null ? null : readRequired(value.required);
+  if (required === undefined) return invalid(c, '必要工数を入力してください');
+  const roles = value.roles === null ? null : readRoles(value.roles);
+  if (roles === undefined) return invalid(c, '役職の人数を入力してください');
+  return { sprintCount: value.sprintCount, required, roles } satisfies GameSettings;
+}
+
+function readRequired(value: unknown): RequiredWork | undefined {
+  if (!isRecord(value) || !AREAS.every((area) => isCount(value[area]))) return undefined;
+  return { FRONTEND: value.FRONTEND as number, BACKEND: value.BACKEND as number, INFRA: value.INFRA as number };
+}
+
+function readRoles(value: unknown): RoleCounts | undefined {
+  if (!isRecord(value)) return undefined;
+  const roles: RoleCounts = {};
+  for (const role of ROLES) {
+    if (role === 'ENGINEER' || value[role] === undefined) continue;
+    const count = value[role];
+    if (!isCount(count)) return undefined;
+    roles[role] = count;
+  }
+  return roles;
 }
 
 function readManagement(value: Record<string, unknown>): Command | undefined {
@@ -73,6 +109,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isSlot(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < 3;
+}
+
+function isCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
 function isId(value: unknown): value is number {

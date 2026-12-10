@@ -12,7 +12,7 @@ export function Election({ session, shared, me, onChanged, onLeave }: SprintScre
   if (!election) return null;
   const candidates = shared.players.filter((player) => election.candidates.includes(player.id));
   return (
-    <GameScreen {...{ session, shared, me, onChanged, onLeave }} phaseLabel={election.runoff ? 'PM再投票' : 'PM選出'}
+    <GameScreen {...{ session, shared, me, onLeave }} phaseLabel={election.runoff ? 'PM再投票' : 'PM選出'}
       status={`投票 ${election.voteCount}/${shared.players.length}`}>
       <Panel title="PM候補">
         {me.vote ? <p>投票済み：{candidates.find((player) => player.id === me.vote)?.name}</p> : (

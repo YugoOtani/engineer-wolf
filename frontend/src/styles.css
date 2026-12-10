@@ -85,17 +85,6 @@ button:disabled {
   overflow-wrap: anywhere;
 }
 
-.chat-summary {
-  color: var(--dim);
-}
-
-.chat-log {
-  max-height: 180px;
-  padding: 0 0 0 20px;
-  overflow: auto;
-  overflow-wrap: anywhere;
-}
-
 .ability-history li {
   padding: 8px 12px;
 }
@@ -172,6 +161,7 @@ button:disabled {
 }
 
 .lock-button {
+  position: relative;
   width: 44px;
   height: 44px;
   border-radius: 10px;
@@ -1063,4 +1053,490 @@ button:disabled {
   border-radius: 8px;
   background: #2a1d2a;
   border: 1px solid var(--bug);
+}
+
+/* 画面の外から読み上げだけに残す */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.badge {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-family: var(--font-code);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* 鍵ボタンの、まだ見ていない通知の数 */
+.lock-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+}
+
+/* ---- チャット（画面のいちばん下の細い入口と、画面いっぱいの会話） ---- */
+
+.with-chat-bar .screen {
+  padding-bottom: 36px;
+}
+
+.with-chat-bar .dock {
+  bottom: 36px;
+}
+
+.chat-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 0;
+  z-index: 5;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 480px;
+  height: 36px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: var(--sheet);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-family: var(--font-code);
+  font-size: 12px;
+  color: var(--dim);
+}
+
+.chat-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  box-sizing: border-box;
+  max-width: 480px;
+  margin: 0 auto;
+  background: var(--sheet);
+  display: flex;
+  flex-direction: column;
+  font-family: var(--font-code);
+}
+
+.chat-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0 0 18px;
+}
+
+.chat-sheet-head h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.chat-close {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  background: transparent;
+  color: var(--dim);
+  font-family: var(--font-code);
+}
+
+.chat-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 0 12px 8px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+}
+
+.chat-tab {
+  flex-shrink: 0;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 18px;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.chat-tab[aria-selected='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.chat-log {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 12px 18px;
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.chat-message {
+  display: flex;
+  flex-direction: column;
+  align-self: flex-start;
+  max-width: 85%;
+}
+
+.chat-message.is-mine {
+  align-self: flex-end;
+  text-align: right;
+}
+
+.chat-author {
+  font-size: 11px;
+  color: var(--dim);
+}
+
+.chat-text {
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--raised);
+}
+
+.chat-message.is-mine .chat-text {
+  background: var(--line-strong);
+}
+
+.chat-empty {
+  color: var(--faint);
+}
+
+.chat-form {
+  padding: 8px 12px 16px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.chat-form-row {
+  display: flex;
+  gap: 8px;
+}
+
+.chat-form input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+}
+
+.chat-form .button-secondary {
+  min-height: 44px;
+  padding: 0 16px;
+  font-size: 15px;
+}
+
+/* ---- メニュー・役職一覧 ---- */
+
+.menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.role-list {
+  margin: 0;
+  list-style: none;
+  gap: 12px;
+}
+
+.role-list-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.role-list-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.role-list-name {
+  font-weight: 700;
+}
+
+.role-list-count {
+  color: var(--gold);
+  white-space: nowrap;
+}
+
+.role-list-ability {
+  color: var(--dim);
+}
+
+/* ---- 本人宛ての通知 ---- */
+
+.notice-groups {
+  gap: 14px;
+}
+
+.notice-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.notice-sprint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--gold);
+}
+
+.notice {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.notice-details {
+  margin: 0;
+  padding: 0 0 0 14px;
+  color: var(--dim);
+}
+
+/* ---- 手札・テスト結果・準備 ---- */
+
+.hand-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 2px;
+}
+
+.hand-desc {
+  color: var(--dim);
+}
+
+.test-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-code);
+}
+
+.test-table th,
+.test-table td {
+  padding: 4px 2px;
+  text-align: center;
+  font-weight: 400;
+}
+
+.test-table thead th {
+  font-size: 11px;
+  color: var(--dim);
+}
+
+.test-table tbody th {
+  text-align: left;
+}
+
+.test-bugs {
+  color: var(--bug);
+  font-weight: 700;
+}
+
+.test-clean {
+  color: var(--good);
+}
+
+.test-none {
+  color: var(--faint);
+}
+
+.ready-count {
+  margin: 0;
+  color: var(--dim);
+}
+
+.ready-members {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ready-members li {
+  padding: 2px 8px;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--dim);
+  display: inline-flex;
+  gap: 4px;
+}
+
+.ready-members li.is-ready {
+  box-shadow: inset 0 0 0 1px var(--good);
+  color: var(--good);
+}
+
+/* ---- ロビーの設定 ---- */
+
+.lobby-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 8px 18px 0;
+}
+
+.lobby-label {
+  font-family: var(--font-code);
+  color: var(--dim);
+}
+
+.lobby-actions {
+  position: sticky;
+  bottom: 0;
+  padding-top: 12px;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+}
+
+.lobby-waiting {
+  margin: 0;
+  text-align: center;
+  font-family: var(--font-code);
+  color: var(--dim);
+}
+
+.settings-summary {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  font-family: var(--font-code);
+}
+
+.settings-summary dt {
+  color: var(--dim);
+}
+
+.settings-summary dd {
+  margin: 0;
+}
+
+.role-chips {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.role-chips li {
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--bg);
+}
+
+.role-chips li.team-SPIES {
+  box-shadow: inset 0 0 0 1px var(--bug);
+}
+
+.settings-form {
+  margin: 0 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-family: var(--font-code);
+}
+
+.settings-group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.settings-group legend {
+  padding: 0 0 6px;
+  color: var(--dim);
+}
+
+.settings-rest {
+  margin: 0;
+  color: var(--dim);
+}
+
+.segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+.segmented button {
+  min-height: 40px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: transparent;
+}
+
+.segmented button[aria-pressed='true'] {
+  background: var(--raised);
+  border-color: var(--accent);
+}
+
+.stepper {
+  display: grid;
+  grid-template-columns: 1fr 44px 40px 44px;
+  align-items: center;
+  gap: 4px;
+}
+
+.stepper-button {
+  height: 40px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: transparent;
+  font-size: 18px;
+}
+
+.stepper-button:disabled {
+  opacity: 0.35;
+}
+
+.stepper-value {
+  text-align: center;
+  font-weight: 700;
 }

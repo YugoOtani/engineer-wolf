@@ -6,6 +6,7 @@
 import type { Action } from '../game/cards.ts';
 import { Game, newPlayer, type Player } from '../game/game.ts';
 import { randomIds } from '../game/ids.ts';
+import type { GameSettings } from '../game/settings.ts';
 import type { Command } from '../game/sprint.ts';
 import { privateView, sharedView, type PrivateView, type SharedView } from '../game/view.ts';
 import type { GameStore } from '../repository/store.ts';
@@ -76,6 +77,11 @@ export class GameService {
     if (!result.ok) return err({ kind: 'REJECTED', message: result.error });
     const saved = this.#commit(game);
     return saved.ok ? result : saved;
+  }
+
+  /** スプリント数・必要工数・役職の人数を決める（開始前、ホストだけ） */
+  configureGame(gameId: string, playerId: string, token: string, settings: GameSettings): ServiceResult<void> {
+    return this.#mutate(gameId, playerId, token, (game, me) => game.configure(me.id, settings));
   }
 
   /** ゲームを始める（ホストだけ） */

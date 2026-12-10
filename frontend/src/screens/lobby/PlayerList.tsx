@@ -11,7 +11,7 @@ interface Props {
 
 export function PlayerList({ players, hostId, myId }: Props) {
   return (
-    <Panel title="参加者">
+    <Panel title="参加者" aside={`${players.length}人`}>
       <ul className="player-list">
         {players.map((p) => (
           <li key={p.id} className="player-row">

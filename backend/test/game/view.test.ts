@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { Game, newPlayer, SPRINT_COUNT, type Player } from '../../src/game/game.ts';
+import { Game, newPlayer, type Player } from '../../src/game/game.ts';
+import { DEFAULT_SPRINT_COUNT as SPRINT_COUNT } from '../../src/game/settings.ts';
 import { privateView, sharedView } from '../../src/game/view.ts';
 import { enterDevelopment, enterRetro } from './helpers.ts';
 
@@ -25,7 +26,8 @@ function startedGame(count: number): Game {
 
 /** 名前を除いたところに、その文字列が出てこないことを確かめる（名前は参加者が自由に付けるので除く） */
 function assertNotIncluded(view: unknown, secrets: string[]) {
-  const json = JSON.stringify(view, (key, value: unknown) => (key === 'name' ? undefined : value));
+  // 役職の構成（settings）は全員に公開するので除く
+  const json = JSON.stringify(view, (key, value: unknown) => (key === 'name' || key === 'settings' ? undefined : value));
   for (const secret of secrets) assert.ok(!json.includes(secret), `${secret} が含まれている: ${json}`);
 }
 
@@ -71,6 +73,18 @@ describe('§10 情報の公開範囲', () => {
         revision: 0,
         deadline: null,
         pmId: null,
+        settings: {
+          sprintCount: 8,
+          required: [
+            { area: 'FRONTEND', required: 3 },
+            { area: 'BACKEND', required: 3 },
+            { area: 'INFRA', required: 3 },
+          ],
+          customRequired: false,
+          roles: [{ role: 'ENGINEER', count: 1 }, { role: 'SPY', count: 1 }],
+          customRoles: false,
+        },
+        management: null,
         election: null,
         mergeHistory: [],
         chat: [],
@@ -224,7 +238,7 @@ describe('§10 情報の公開範囲', () => {
 
     it('本人宛ての通知を含まない', () => {
       const game = startedGame(3);
-      game.players[1]!.notices.push({ message: '秘密の通知' });
+      game.players[1]!.notices.push({ sprint: 1, message: '秘密の通知' });
       assertNotIncluded(sharedView(game, NONE), ['秘密の通知']);
     });
   });
@@ -237,6 +251,7 @@ describe('§10 情報の公開範囲', () => {
         role: null,
         specialty: null,
         notices: [],
+        directMessages: [],
         hand: [],
         submission: null,
         injectedCommitIds: [],
@@ -287,9 +302,9 @@ describe('§10 情報の公開範囲', () => {
 
     it('自分宛ての通知だけが見える', () => {
       const game = startedGame(3);
-      game.players[0]!.notices.push({ message: 'ホスト宛て' });
-      game.players[1]!.notices.push({ message: 'プレイヤー2宛て' });
-      assert.deepEqual(privateView(game, game.players[1]!).notices, [{ message: 'プレイヤー2宛て' }]);
+      game.players[0]!.notices.push({ sprint: 1, message: 'ホスト宛て' });
+      game.players[1]!.notices.push({ sprint: 1, message: 'プレイヤー2宛て' });
+      assert.deepEqual(privateView(game, game.players[1]!).notices, [{ sprint: 1, message: 'プレイヤー2宛て' }]);
     });
 
     it('他人の ID、token、役職を含まない', () => {
@@ -324,5 +339,47 @@ describe('§10 情報の公開範囲', () => {
       const game = startedGame(3);
       assertNotIncluded(privateView(game, game.players[0]!), ['token-1']);
     });
+  });
+});
+
+describe('§10 情報の公開範囲（チャット・管理・構成）', () => {
+  it('2人だけのメッセージは共有データに入らず、送った人と受け取った人の個人データにだけ入る', () => {
+    const game = startedGame(3);
+    const [p1, p2, p3] = game.players as [Player, Player, Player];
+    assert.ok(game.command(p1, { kind: 'CHAT', message: '全員へ' }).ok);
+    assert.ok(game.command(p1, { kind: 'CHAT', message: '内緒の話', to: p2.id }).ok);
+
+    assert.deepEqual(sharedView(game, NONE).chat, [{ id: 1, playerId: p1.id, message: '全員へ' }]);
+    assertNotIncluded(sharedView(game, NONE), ['内緒の話']);
+    const dm = { id: 2, playerId: p1.id, to: p2.id, message: '内緒の話' };
+    assert.deepEqual(privateView(game, p1).directMessages, [dm]);
+    assert.deepEqual(privateView(game, p2).directMessages, [dm]);
+    assert.deepEqual(privateView(game, p3).directMessages, []);
+  });
+
+  it('自分宛てや参加していない人には2人だけのメッセージを送れない', () => {
+    const game = startedGame(3);
+    const me = game.players[0]!;
+    assert.ok(!game.command(me, { kind: 'CHAT', message: 'a', to: me.id }).ok);
+    assert.ok(!game.command(me, { kind: 'CHAT', message: 'a', to: 'nobody' }).ok);
+  });
+
+  it('管理フェーズでは確定した人数だけを出し、誰が確定したかは出さない', () => {
+    const game = gameWith(3);
+    assert.ok(game.start('player-1').ok);
+    for (const p of game.players) assert.ok(game.command(p, { kind: 'VOTE', target: 'player-1' }).ok);
+    for (const p of game.players) assert.ok(game.command(p, { kind: 'READY' }).ok);
+    assert.equal(game.phase, 'MANAGEMENT');
+    assert.ok(game.command(game.players[1]!, { kind: 'MANAGE' }).ok);
+
+    const view = sharedView(game, NONE);
+    assert.deepEqual(view.management, { confirmedCount: 1 });
+    assert.deepEqual(view.players.map((p) => p.ready), [false, false, false]);
+  });
+
+  it('役職の構成は人数だけで、誰がどの役職かを含まない', () => {
+    const game = startedGame(3);
+    const json = JSON.stringify(sharedView(game, NONE).settings);
+    for (const p of game.players) assert.ok(!json.includes(p.id));
   });
 });

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 
-import { SPRINT_COUNT } from '../../src/game/game.ts';
+import { DEFAULT_SPRINT_COUNT as SPRINT_COUNT } from '../../src/game/settings.ts';
 import type { SharedView, PrivateView } from '../../src/game/view.ts';
 import { authHeaders, commandForAll, enterDevelopment, fixedApp, postCommand, postStart, setupGame, type App, type Creds } from './helpers.ts';
 

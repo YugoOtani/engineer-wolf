@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { PubSub } from '../../src/util/pubsub.ts';
+import type { SharedView } from '../../src/game/view.ts';
 import { authHeaders, commandForAll, enterDevelopment, fixedApp, postJson, postStart, setupGame, type App, type Creds } from './helpers.ts';
 
 describe('POST /api/games', () => {
@@ -316,6 +317,18 @@ describe('GET /api/games/:gameId/shared', () => {
       revision: 2,
       deadline: null,
       pmId: null,
+      settings: {
+        sprintCount: 8,
+        required: [
+          { area: 'FRONTEND', required: 3 },
+          { area: 'BACKEND', required: 3 },
+          { area: 'INFRA', required: 3 },
+        ],
+        customRequired: false,
+        roles: [{ role: 'ENGINEER', count: 1 }, { role: 'SPY', count: 1 }],
+        customRoles: false,
+      },
+      management: null,
       election: null,
       mergeHistory: [],
       chat: [],
@@ -335,7 +348,9 @@ describe('GET /api/games/:gameId/shared', () => {
     const app = fixedApp();
     const players = await setupGame(app, 3);
     await postStart(app, 'ABC234', authHeaders(players[0]!));
-    const text = await (await get(app, '/api/games/ABC234/shared', authHeaders(players[1]!))).text();
+    const body = await (await get(app, '/api/games/ABC234/shared', authHeaders(players[1]!))).json();
+    // 役職の構成（settings）は全員に公開するので除く
+    const text = JSON.stringify({ ...body, settings: undefined });
 
     assert.match(text, /"phase":"ELECTION"/);
     for (const p of players) assert.ok(!text.includes(p.token));
@@ -367,6 +382,7 @@ describe('GET /api/games/:gameId/private', () => {
       role: null,
       specialty: null,
       notices: [],
+      directMessages: [],
       hand: [],
       submission: null,
       injectedCommitIds: [],
@@ -482,5 +498,39 @@ describe('GET /api/games/:gameId/events', () => {
     const app = fixedApp();
     const [host] = await setupGame(app, 1);
     assert.equal((await get(app, '/api/games/NOPE99/events', authHeaders(host!))).status, 404);
+  });
+});
+
+describe('PUT /api/games/:gameId/settings', () => {
+  function putSettings(app: App, me: Creds, body: unknown) {
+    return app.request(`/api/games/${me.gameId}/settings`, {
+      method: 'PUT', headers: { ...authHeaders(me), 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+  }
+  const settings = { sprintCount: 3, required: { FRONTEND: 2, BACKEND: 3, INFRA: 4 }, roles: { SPY: 1 } };
+
+  it('ホストが決めると 204 で、共有データの設定と構成に出る', async () => {
+    const app = fixedApp();
+    const [host, guest] = await setupGame(app, 3);
+    assert.equal((await putSettings(app, host!, settings)).status, 204);
+    const shared = (await (await get(app, '/api/games/ABC234/shared', authHeaders(guest!))).json()) as SharedView;
+    assert.deepEqual(shared.settings, {
+      sprintCount: 3,
+      required: [{ area: 'FRONTEND', required: 2 }, { area: 'BACKEND', required: 3 }, { area: 'INFRA', required: 4 }],
+      customRequired: true,
+      roles: [{ role: 'ENGINEER', count: 2 }, { role: 'SPY', count: 1 }],
+      customRoles: true,
+    });
+  });
+
+  it('ホスト以外や、形の違う本文は 400', async () => {
+    const app = fixedApp();
+    const [host, guest] = await setupGame(app, 3);
+    const res = await putSettings(app, guest!, settings);
+    assert.equal(res.status, 400);
+    assert.deepEqual(await res.json(), { error: '設定を変えられるのはホストだけです' });
+    assert.equal((await putSettings(app, host!, { ...settings, required: { FRONTEND: 1 } })).status, 400);
+    assert.equal((await putSettings(app, host!, { ...settings, roles: { SPY: -1 } })).status, 400);
+    assert.equal((await putSettings(app, host!, { ...settings, sprintCount: 0 })).status, 400);
   });
 });

@@ -3,6 +3,7 @@
 import type { PrivateView, SharedView } from './api.ts';
 
 type Role = NonNullable<PrivateView['role']>;
+type RoleSlot = SharedView['settings']['roles'][number]['role'];
 type Team = NonNullable<SharedView['result']>['winner'];
 type Area = SharedView['areas'][number]['area'];
 type CardKind = PrivateView['hand'][number];
@@ -22,6 +23,29 @@ export const ROLE_LABELS = {
   INSIDER: '内通者',
 } as const satisfies Record<Role, string>;
 
+/** 役職の構成に出す名前。SPECIALIST は、自動の構成で領域を開始時に抽選する専門エンジニア */
+export const ROLE_SLOT_LABELS = {
+  ...ROLE_LABELS,
+  SPECIALIST: '専門エンジニア（領域は抽選）',
+} as const satisfies Record<RoleSlot, string>;
+
+/** 役職の能力（§5）。自分の役職と、役職一覧に出す */
+export const ROLE_ABILITIES = {
+  ENGINEER: '特別な能力はありません。',
+  FRONTEND_ENGINEER: 'フロントエンドの実装で進捗がさらに1増えます。',
+  BACKEND_ENGINEER: 'バックエンドの実装で進捗がさらに1増えます。',
+  INFRA_ENGINEER: 'インフラの実装で進捗がさらに1増えます。',
+  SPECIALIST: '担当する領域の実装で進捗がさらに1増えます。',
+  FULLSTACK: 'すべての領域の実装で進捗がさらに1増えます。',
+  INCOMPETENT: '本人には専門エンジニアとして伝わります。実装でバグが入る確率が3倍になります。',
+  IT: '管理で1人を選び、その人の選択と実行結果を確認できます。',
+  QA: 'テストカードで全領域の残存バグ数を公開します。',
+  SECURITY: '管理で1人を選び、今スプリントのクラッキングから守れます。',
+  SPY: '実装カードを出すときに、意図的なバグ混入を選べます。',
+  CRACKER: '管理で対象を指定し、カード提出後にその人の行動を操作できます。',
+  INSIDER: '産業スパイとクラッカーが誰かを知っています。専門領域の実装では進捗がさらに1増えます。',
+} as const satisfies Record<RoleSlot, string>;
+
 /** 役職の所属陣営（§4）。本人の役職から陣営を出すときに使う */
 export const ROLE_TEAMS = {
   ENGINEER: 'COMPANY',
@@ -37,6 +61,11 @@ export const ROLE_TEAMS = {
   CRACKER: 'SPIES',
   INSIDER: 'SPIES',
 } as const satisfies Record<Role, Team>;
+
+export const ROLE_SLOT_TEAMS = {
+  ...ROLE_TEAMS,
+  SPECIALIST: 'COMPANY',
+} as const satisfies Record<RoleSlot, Team>;
 
 export const TEAM_LABELS = {
   COMPANY: '自社陣営',

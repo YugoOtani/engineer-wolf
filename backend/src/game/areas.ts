@@ -27,11 +27,16 @@ export function totalRequiredWork(playerCount: number, sprintCount: number): num
   return Math.floor((playerCount * sprintCount * WORK_FACTOR.numerator) / WORK_FACTOR.denominator);
 }
 
+/** ホストが決める、領域ごとの必要工数 */
+export type RequiredWork = Record<Area, number>;
+
 /**
  * 開発領域を、進捗とバグが0の状態で作る（§8-2、§8-6）。
- * 必要工数は3つの領域へ均等に近くなるよう分け、割り切れない分は AREAS の先の領域から1ずつ足す
+ * custom があれば、その必要工数にする。なければ全体の必要工数を3つの領域へ均等に近くなるよう分け、
+ * 割り切れない分は AREAS の先の領域から1ずつ足す
  */
-export function createAreas(playerCount: number, sprintCount: number): AreaState[] {
+export function createAreas(playerCount: number, sprintCount: number, custom: RequiredWork | null = null): AreaState[] {
+  if (custom !== null) return AREAS.map((area) => ({ area, required: custom[area], done: 0, bugs: 0 }));
   const total = totalRequiredWork(playerCount, sprintCount);
   const base = Math.floor(total / AREAS.length);
   const remainder = total % AREAS.length;

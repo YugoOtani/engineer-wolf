@@ -31,7 +31,6 @@ export function Retro({ session, shared, me, onChanged, onLeave }: Props) {
       shared={shared}
       me={me}
       session={session}
-      onChanged={onChanged}
       phaseLabel="振り返り"
       status={
         <>

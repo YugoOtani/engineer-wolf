@@ -38,9 +38,9 @@ function resolveAttack(game: ManagedSprint, attacker: Player, operation: CrackOp
   if (!target) return;
   const protector = game.players.find((player) => player.role === 'SECURITY' && player.managementTarget === target.id);
   if (protector) {
-    attacker.notices.push({ message: `S${game.sprint} ${target.name}への操作は保護により失敗しました` });
-    protector.notices.push({ message: `S${game.sprint} ${target.name}へのクラッキングを防ぎました` });
-    target.notices.push({ message: `S${game.sprint} あなたへのクラッキングが防がれました` });
+    notify(game, attacker, `${target.name}への操作は保護により失敗しました`);
+    notify(game, protector, `${target.name}へのクラッキングを防ぎました`);
+    notify(game, target, 'あなたへのクラッキングが防がれました');
     recordAbility(game, attacker, target, `クラッキング：${OPERATIONS[operation.kind]}（保護により失敗）`);
     return;
   }
@@ -48,20 +48,20 @@ function resolveAttack(game: ManagedSprint, attacker: Player, operation: CrackOp
   recordAbility(game, attacker, target, `クラッキング：${OPERATIONS[operation.kind]}${success ? '' : '（対象なし）'}`);
   if (success && operation.kind !== 'VIEW_HAND') {
     target.cracked = true;
-    target.notices.push({ message: `S${game.sprint} あなたの行動が変更されました：${describe(target.submission?.executed)}` });
+    notify(game, target, `あなたの行動が変更されました：${describe(target.submission?.executed)}`);
   }
   if (success && operation.kind === 'INJECT' && target.submission && !target.submission.chosen.injectBug) {
     target.submission.crackerId = attacker.id;
   }
   if (success && operation.kind === 'VIEW_HAND') target.cracked = true;
-  if (!success) attacker.notices.push({ message: `S${game.sprint} ${target.name}への操作に該当する対象がありませんでした` });
+  if (!success) notify(game, attacker, `${target.name}への操作に該当する対象がありませんでした`);
 }
 
 function applyAttack(game: ManagedSprint, attacker: Player, target: Player, operation: CrackOperation): boolean {
   const submission = target.submission;
   const hand = handBeforeSubmission(target);
   if (operation.kind === 'VIEW_HAND') {
-    attacker.notices.push({ message: `S${game.sprint} ${target.name}の手札：${hand.map((card) => CARD_NAMES[card]).join('、')}` });
+    notify(game, attacker, `${target.name}の手札：${hand.map((card) => CARD_NAMES[card]).join('、')}`);
     return true;
   }
   if (!submission?.executed) return false;
@@ -114,14 +114,12 @@ export function reportMonitoring(game: ManagedSprint): void {
     const target = game.players.find((player) => player.id === monitor.managementTarget);
     if (!target) continue;
     const { chosen, executed } = target.submission ?? {};
-    const message = [
-      `S${game.sprint} ${target.name}の監視結果`,
+    notify(game, monitor, `${target.name}の監視結果`, [
       `選択：${describe(chosen)}`,
       `実行：${describe(executed)}`,
       `意図的なバグ混入操作：${chosen?.injectBug || executed?.injectBug ? 'あり' : 'なし'}`,
       `クラッキング被害：${target.cracked ? 'あり' : 'なし'}`,
-    ].join(' ／ ');
-    monitor.notices.push({ message });
+    ]);
   }
 }
 
@@ -133,6 +131,10 @@ export function recordManagement(game: ManagedSprint): void {
     if (actor.role === 'SECURITY') recordAbility(game, actor, target, 'PC保護');
     if (actor.role === 'CRACKER') recordAbility(game, actor, target, 'クラッキング対象の指定');
   }
+}
+
+function notify(game: ManagedSprint, player: Player, message: string, details?: string[]): void {
+  player.notices.push({ sprint: game.sprint, message, ...(details && { details }) });
 }
 
 function recordAbility(game: ManagedSprint, actor: Player, target: Player, detail: string): void {

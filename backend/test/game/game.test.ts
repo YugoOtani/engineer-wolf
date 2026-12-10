@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import type { Area } from '../../src/game/areas.ts';
-import { Game, newPlayer, SPRINT_COUNT, type Player } from '../../src/game/game.ts';
+import { Game, newPlayer, type Player } from '../../src/game/game.ts';
+import { DEFAULT_SPRINT_COUNT as SPRINT_COUNT } from '../../src/game/settings.ts';
 import { enterDevelopment, enterRetro } from './helpers.ts';
 
 function player(n: number): Player {
@@ -149,6 +150,39 @@ describe('§8 ゲームの準備', () => {
       assert.ok(game.start('player-1').ok);
       assert.deepEqual(game.start('player-1'), { ok: false, error: 'ゲームはすでに始まっています' });
     });
+  });
+});
+
+describe('開始前の設定', () => {
+  const custom = { sprintCount: 2, required: { FRONTEND: 2, BACKEND: 3, INFRA: 4 }, roles: { SPY: 1, QA: 1 } };
+
+  it('ホストが決めたスプリント数・必要工数・役職の人数で始まる', () => {
+    const game = gameWith(4);
+    assert.ok(game.configure('player-1', custom).ok);
+    assert.ok(game.start('player-1').ok);
+    assert.deepEqual(game.areas.map((a) => a.required), [2, 3, 4]);
+    assert.deepEqual(game.players.map((p) => p.role).sort(), ['ENGINEER', 'ENGINEER', 'QA', 'SPY']);
+    for (let i = 0; i < 2; i++) {
+      enterDevelopment(game);
+      for (const p of game.players) assert.ok(game.command(p, { kind: 'PASS' }).ok);
+      enterRetro(game);
+      for (const p of game.players) assert.ok(game.markReady(p.id).ok);
+    }
+    assert.equal(game.phase, 'FINISHED');
+  });
+
+  it('ホスト以外と、始まったあとは設定を変えられない', () => {
+    const game = gameWith(3);
+    assert.deepEqual(game.configure('player-2', custom), { ok: false, error: '設定を変えられるのはホストだけです' });
+    assert.ok(game.start('player-1').ok);
+    assert.deepEqual(game.configure('player-1', custom), { ok: false, error: 'ゲームはすでに始まっています' });
+  });
+
+  it('役職の人数の合計が参加人数を超えていると始められない', () => {
+    const game = gameWith(3);
+    assert.ok(game.configure('player-1', { ...custom, roles: { SPY: 2, QA: 2 } }).ok);
+    assert.deepEqual(game.start('player-1'), { ok: false, error: '役職の人数の合計が参加人数を超えています' });
+    assert.equal(game.phase, 'LOBBY');
   });
 });
 

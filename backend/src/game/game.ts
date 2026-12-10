@@ -8,17 +8,23 @@ import { runPipeline, type Commit } from './cicd.ts';
 import { recordManagement, reportMonitoring, resolveCracking, type AbilityUse } from './management.ts';
 import { judgeRelease } from './release.ts';
 import { dealRoles, hiddenSpecialist, MIN_PLAYERS, type Role, type Specialist, type Team } from './roles.ts';
+import { checkComposition, checkSettings, defaultSettings, type GameSettings } from './settings.ts';
 import { PHASE_GUIDE_MS, voteLeaders, type Command, type CrackOperation, type MergeChange, type Phase, type SprintPhase } from './sprint.ts';
 
 export type { Phase } from './sprint.ts';
-export const SPRINT_COUNT = 8;
 
 export interface SprintProgress {
   sprint: number;
   areas: { area: Area; done: number }[];
 }
 
-export interface Notice { message: string }
+/** 本人宛ての通知。sprint はどのスプリントで届いたか（0 はゲームの開始時） */
+export interface Notice {
+  sprint: number;
+  message: string;
+  /** 監視結果などの、項目ごとの中身 */
+  details?: string[];
+}
 
 export interface Player {
   id: string;
@@ -46,6 +52,10 @@ interface Vote { by: string; target: string }
 interface MergeDecision { target: string; change: MergeChange }
 interface MergeEvent extends MergeDecision { sprint: number; pmId: string }
 interface ChatMessage { id: number; playerId: string; message: string }
+/** 2人だけのメッセージ。送った人と受け取った人にだけ見せる */
+interface DirectMessage extends ChatMessage { to: string }
+const CHAT_LIMIT = 100;
+const DIRECT_MESSAGE_LIMIT = 300;
 type GameSnapshot = {
   [Key in keyof Game as Game[Key] extends (...args: never[]) => unknown ? never : Key]: Game[Key];
 };
@@ -73,6 +83,8 @@ export class Game {
   readonly mergeHistory: MergeEvent[] = [];
   readonly abilityHistory: AbilityUse[] = [];
   readonly chat: ChatMessage[] = [];
+  readonly directMessages: DirectMessage[] = [];
+  settings: GameSettings = defaultSettings();
   #random: Random;
   #now: () => number;
 
@@ -109,6 +121,16 @@ export class Game {
     return ok(undefined);
   }
 
+  /** 開始前に、ホストがスプリント数・必要工数・役職の人数を決める */
+  configure(playerId: string, settings: GameSettings): Result<void> {
+    if (playerId !== this.hostId) return err('設定を変えられるのはホストだけです');
+    if (this.phase !== 'LOBBY') return err('ゲームはすでに始まっています');
+    const checked = checkSettings(settings);
+    if (!checked.ok) return checked;
+    this.settings = structuredClone(settings);
+    return ok(undefined);
+  }
+
   authenticate(playerId: string, token: string): Result<Player> {
     const player = this.#player(playerId);
     if (!player || player.token !== token) return err('プレイヤーを確かめられませんでした。参加し直してください');
@@ -119,8 +141,10 @@ export class Game {
     if (playerId !== this.hostId) return err('ゲームを始められるのはホストだけです');
     if (this.phase !== 'LOBBY') return err('ゲームはすでに始まっています');
     if (this.players.length < MIN_PLAYERS) return err(`${MIN_PLAYERS}人以上集まると始められます`);
+    const composition = checkComposition(this.players.length, this.settings.roles);
+    if (!composition.ok) return composition;
 
-    this.areas = createAreas(this.players.length, SPRINT_COUNT);
+    this.areas = createAreas(this.players.length, this.settings.sprintCount, this.settings.required);
     this.#assignRoles();
     this.#refillHands();
     for (const player of this.players) player.canMerge = true;
@@ -171,7 +195,7 @@ export class Game {
       case 'CRACK': return this.#chooseCrack(player, command.operation);
       case 'EXCHANGE': return this.#exchange(player, command.slot);
       case 'PASS': return this.#pass(player);
-      case 'CHAT': return this.#postChat(player, command.message);
+      case 'CHAT': return this.#postChat(player, command.message, command.to);
     }
   }
 
@@ -286,13 +310,22 @@ export class Game {
     return ok(undefined);
   }
 
-  #postChat(player: Player, text: string): Result<void> {
+  #postChat(player: Player, text: string, to: string | undefined): Result<void> {
     if (this.phase === 'LOBBY' || this.phase === 'FINISHED') return err('いまはチャットを送れません');
     const message = text.trim();
     if (!message || message.length > 200) return err('200文字までのメッセージを入力してください');
-    this.chat.push({ id: (this.chat.at(-1)?.id ?? 0) + 1, playerId: player.id, message });
-    if (this.chat.length > 100) this.chat.shift();
+    if (to === undefined) {
+      pushLimited(this.chat, { id: this.#nextChatId(), playerId: player.id, message }, CHAT_LIMIT);
+      return ok(undefined);
+    }
+    if (to === player.id || !this.#player(to)) return err('メッセージを送る相手を選び直してください');
+    pushLimited(this.directMessages, { id: this.#nextChatId(), playerId: player.id, to, message }, DIRECT_MESSAGE_LIMIT);
     return ok(undefined);
+  }
+
+  /** 全員宛てと2人だけのメッセージに、送った順の通し番号を付ける */
+  #nextChatId(): number {
+    return Math.max(this.chat.at(-1)?.id ?? 0, this.directMessages.at(-1)?.id ?? 0) + 1;
   }
 
   #ready(player: Player): Result<void> {
@@ -337,7 +370,7 @@ export class Game {
   #endSprint(): void {
     this.#refillHands();
     for (const p of this.players) this.#resetPlayer(p);
-    if (this.sprint < SPRINT_COUNT) {
+    if (this.sprint < this.settings.sprintCount) {
       this.#nextSprint();
       return;
     }
@@ -377,7 +410,7 @@ export class Game {
   }
 
   #assignRoles(): void {
-    const roles = dealRoles(this.players.length, this.#random);
+    const roles = dealRoles(this.players.length, this.settings.roles, this.#random);
     this.players.forEach((player, index) => {
       player.role = roles[index];
       if (player.role === 'INCOMPETENT' || player.role === 'INSIDER') player.specialty = hiddenSpecialist(this.#random);
@@ -386,7 +419,7 @@ export class Game {
     for (const player of this.players) {
       if (player.role === 'INSIDER') {
         const allies = opponents.map((p) => `${p.name}（${p.role === 'SPY' ? '産業スパイ' : 'クラッカー'}）`);
-        player.notices.push({ message: `仲間：${allies.join('、')}` });
+        player.notices.push({ sprint: 0, message: `仲間：${allies.join('、')}` });
       }
     }
   }
@@ -394,4 +427,10 @@ export class Game {
   #refillHands(): void {
     for (const player of this.players) player.hand.push(...drawCards(HAND_SIZE - player.hand.length, this.#random));
   }
+}
+
+/** 古いものから捨てて、limit 件までにする */
+function pushLimited<T>(list: T[], item: T, limit: number): void {
+  list.push(item);
+  if (list.length > limit) list.shift();
 }

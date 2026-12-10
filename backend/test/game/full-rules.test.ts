@@ -126,6 +126,11 @@ describe('§6 選挙・マージ権限', () => {
   });
 });
 
+/** 通知の見出しと中身をつないだ文字列 */
+function noticeText(notice: { message: string; details?: string[] } | undefined): string {
+  return [notice?.message, ...(notice?.details ?? [])].join(' ／ ');
+}
+
 describe('§5 特殊能力と §10 情報の公開範囲', () => {
   it('17人で全役職が配られ、無能本人には専門職、内通者本人にだけ仲間を通知する', () => {
     const { game, players } = setup(17);
@@ -135,9 +140,10 @@ describe('§5 特殊能力と §10 情報の公開範囲', () => {
     const spy = byRole(players, 'SPY');
     assert.equal(privateView(game, incompetent).role, incompetent.specialty);
     assert.equal(privateView(game, incompetent).specialty, null);
-    assert.match(privateView(game, insider).notices[0].message, new RegExp(spy.name));
+    assert.match(privateView(game, insider).notices[0]!.message, new RegExp(spy.name));
     assert.equal(privateView(game, spy).notices.length, 0);
-    const json = JSON.stringify(sharedView(game, noConnections));
+    // 役職の構成（settings）は全員に公開するので除き、誰がどの役職かが出ないことを確かめる
+    const json = JSON.stringify({ ...sharedView(game, noConnections), settings: undefined });
     for (const player of players) assert.ok(!json.includes(player.token) && !json.includes(player.role!));
   });
 
@@ -169,7 +175,7 @@ describe('§5 特殊能力と §10 情報の公開範囲', () => {
 
     assert.equal(game.commits.length, 1);
     assert.match(privateView(game, security).notices[0].message, /防ぎました/);
-    assert.match(privateView(game, monitor).notices[0].message, /選択：通常実装.*実行：通常実装.*被害：なし/);
+    assert.match(noticeText(privateView(game, monitor).notices[0]), /選択：通常実装.*実行：通常実装.*被害：なし/);
     assert.doesNotMatch(JSON.stringify(sharedView(game, noConnections)), /被害|防ぎました|managementTarget|interrupt/i);
   });
 
@@ -184,7 +190,7 @@ describe('§5 特殊能力と §10 情報の公開範囲', () => {
     assert.deepEqual(victim.hand, ['IMPLEMENT', 'FIX']);
     assert.equal(privateView(game, victim).submission?.card, 'IMPLEMENT');
     assert.equal(sharedView(game, noConnections).commits[0].card, 'AI_IMPLEMENT');
-    assert.match(privateView(game, monitor).notices[0].message, /選択：通常実装.*実行：AI実装.*被害：あり/);
+    assert.match(noticeText(privateView(game, monitor).notices[0]), /選択：通常実装.*実行：AI実装.*被害：あり/);
     assert.equal(privateView(game, cracker).submission, null);
   });
 

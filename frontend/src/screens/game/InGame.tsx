@@ -3,6 +3,7 @@
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { Loading } from '../../components/Loading.tsx';
 import type { Session } from '../../session.ts';
+import { ChatBar } from './ChatBar.tsx';
 import { LeaveButton } from './LeaveButton.tsx';
 import { PhaseScreen } from './PhaseScreen.tsx';
 import { useGameState } from './useGameState.ts';
@@ -11,16 +12,18 @@ export function InGame({ session, onLeave }: { session: Session; onLeave: () => 
   const { state, error, reload } = useGameState(session);
 
   if (state !== null) {
+    const chatting = state.shared.phase !== 'LOBBY' && state.shared.phase !== 'FINISHED';
     return (
-      <>
+      <div className={chatting ? 'with-chat-bar' : undefined}>
         <PhaseScreen session={session} state={state} onChanged={reload} onLeave={onLeave} />
+        {chatting && <ChatBar session={session} shared={state.shared} me={state.private} onChanged={reload} />}
         {/* 取り直しやつなぎ直しに失敗したときは、画面はそのままにして、上にエラーを重ねる */}
         {error !== null && (
           <div className="floating-error">
             <ErrorMessage message={error} />
           </div>
         )}
-      </>
+      </div>
     );
   }
   // 取れなかったときはエラーと、最初の画面に戻るボタンを出す（ゲームが見つからないときなど）

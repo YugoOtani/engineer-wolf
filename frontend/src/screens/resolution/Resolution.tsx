@@ -11,7 +11,7 @@ export function Resolution({ session, shared, me, onChanged, onLeave }: SprintSc
   const canApprove = shared.players.some((p) => p.id === session.playerId && p.canMerge)
     && shared.players.some((p) => !p.canMerge);
   return (
-    <GameScreen {...{ session, shared, me, onChanged, onLeave }} phaseLabel="開発の確定">
+    <GameScreen {...{ session, shared, me, onLeave }} phaseLabel="開発の確定">
       {!me.confirmed && me.role === 'CRACKER' && me.managementTarget && <Panel title="クラッキング">
         <CrackForm {...{ session, shared, me, onChanged }} />
       </Panel>}

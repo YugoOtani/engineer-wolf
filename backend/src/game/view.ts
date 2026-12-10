@@ -1,9 +1,9 @@
 // 情報の公開範囲（§10、§12）。ゲームの内部状態を直接 API へ出さない。
-import type { Area } from './areas.ts';
+import { createAreas, type Area } from './areas.ts';
 import type { Action, CardKind } from './cards.ts';
 import type { Commit, CommitResult } from './cicd.ts';
-import { SPRINT_COUNT, type Game, type Phase, type Player, type SprintProgress } from './game.ts';
-import { teamOf, type Role, type Specialist, type Team } from './roles.ts';
+import type { Game, Notice, Phase, Player, SprintProgress } from './game.ts';
+import { roleComposition, teamOf, type Role, type RoleCount, type Specialist, type Team } from './roles.ts';
 import type { CrackOperation, MergeChange } from './sprint.ts';
 
 export interface SharedPlayerView {
@@ -34,6 +34,17 @@ export interface ResultView {
   abilities: { sprint: number; actorId: string; targetId: string; detail: string }[];
 }
 
+/** ゲームの設定と、それで決まる必要工数と役職の構成。構成は全員に公開する */
+export interface SettingsView {
+  sprintCount: number;
+  required: { area: Area; required: number }[];
+  /** 必要工数をホストが決めたか（false なら参加人数から自動） */
+  customRequired: boolean;
+  roles: RoleCount[];
+  /** 役職の人数をホストが決めたか（false なら参加人数から自動） */
+  customRoles: boolean;
+}
+
 export interface SharedView {
   gameId: string;
   phase: Phase;
@@ -45,6 +56,9 @@ export interface SharedView {
   /** そのフェーズの表示用の目安時刻。 */
   deadline: number | null;
   pmId: string | null;
+  settings: SettingsView;
+  /** 管理フェーズで確定した人数。誰が確定したかは出さない（特殊役職だけ時間がかかるので、正体が透ける） */
+  management: { confirmedCount: number } | null;
   election: { candidates: string[]; runoff: boolean; voteCount: number } | null;
   mergeHistory: { sprint: number; pmId: string; target: string; change: MergeChange }[];
   chat: { id: number; playerId: string; message: string }[];
@@ -59,7 +73,9 @@ export interface PrivateView {
   revision: number;
   role: Role | null;
   specialty: Specialist | null;
-  notices: { message: string }[];
+  notices: Notice[];
+  /** 自分が送ったか受け取った、2人だけのメッセージ */
+  directMessages: { id: number; playerId: string; to: string; message: string }[];
   hand: CardKind[];
   submission: Action | null;
   injectedCommitIds: number[];
@@ -79,11 +95,13 @@ export function sharedView(game: Game, connected: ReadonlySet<string>): SharedVi
     phase: game.phase,
     hostId: game.hostId,
     sprint: game.sprint,
-    sprintCount: SPRINT_COUNT,
+    sprintCount: game.settings.sprintCount,
     turn: game.turn,
     revision: game.revision,
     deadline: game.deadline,
     pmId: game.pmId,
+    settings: settingsView(game),
+    management: game.phase === 'MANAGEMENT' ? { confirmedCount: game.players.filter((p) => p.ready).length } : null,
     election: electionView(game),
     mergeHistory: game.mergeHistory.map(({ sprint, pmId, target, change }) => ({ sprint, pmId, target, change })),
     chat: game.chat.map(({ id, playerId, message }) => ({ id, playerId, message })),
@@ -96,6 +114,18 @@ export function sharedView(game: Game, connected: ReadonlySet<string>): SharedVi
     commits: game.commits.map(commitView),
     progress: game.progress.map(({ sprint, areas }) => ({ sprint, areas: areas.map(({ area, done }) => ({ area, done })) })),
     result: game.phase === 'FINISHED' ? resultView(game) : null,
+  };
+}
+
+function settingsView(game: Game): SettingsView {
+  const { sprintCount, required, roles } = game.settings;
+  const playerCount = game.players.length;
+  return {
+    sprintCount,
+    required: createAreas(playerCount, sprintCount, required).map((a) => ({ area: a.area, required: a.required })),
+    customRequired: required !== null,
+    roles: roleComposition(playerCount, roles),
+    customRoles: roles !== null,
   };
 }
 
@@ -135,7 +165,9 @@ export function privateView(game: Game, me: Player): PrivateView {
     revision: game.revision,
     role: me.role === 'INCOMPETENT' ? (me.specialty ?? 'ENGINEER') : (me.role ?? null),
     specialty: me.role === 'INSIDER' ? (me.specialty ?? null) : null,
-    notices: me.notices.map(({ message }) => ({ message })),
+    notices: me.notices.map(noticeView),
+    directMessages: game.directMessages.filter((m) => m.playerId === me.id || m.to === me.id)
+      .map(({ id, playerId, to, message }) => ({ id, playerId, to, message })),
     hand: [...me.hand],
     submission: me.submission ? actionView(me.submission.chosen) : null,
     injectedCommitIds: me.role === 'SPY' ? game.commits.filter((c) =>
@@ -148,6 +180,11 @@ export function privateView(game: Game, me: Player): PrivateView {
     crack: me.crack ? { ...me.crack } : null,
     approved: game.approvals.filter((approval) => approval.by === me.id).map((approval) => approval.target),
   };
+}
+
+function noticeView({ sprint, message, details }: Notice): Notice {
+  // 古い保存データの通知には sprint がない
+  return { sprint: sprint ?? 0, message, ...(details && { details: [...details] }) };
 }
 
 function actionView(action: Action): Action {

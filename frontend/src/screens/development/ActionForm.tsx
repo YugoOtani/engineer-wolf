@@ -69,7 +69,8 @@ export function ActionForm({ session, hand, areas, commits, turn, isSpy, draft, 
 
   return (
     <Dock label="カードを出す" header={<QuestionTabs tabs={tabs} current={step} onSelect={setStep} />}>
-      {step === 'card' && <CardQuestion hand={hand} selected={draft.card} onSelect={(card) => answer({ card })} />}
+      {step === 'card' && <CardQuestion hand={hand} selected={draft.slot}
+        onSelect={(slot) => answer({ card: hand[slot] ?? null, slot })} />}
       {step === 'area' && (draft.card === 'REVIEW'
         ? <CommitQuestion commits={commits} selected={draft.commitId} onSelect={(commitId) => answer({ commitId })} />
         : <AreaQuestion areas={areas} selected={draft.area} onSelect={(area) => answer({ area })} />)}

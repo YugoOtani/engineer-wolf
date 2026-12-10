@@ -38,7 +38,6 @@ export function Development({ session, shared, me, onChanged, onLeave }: Props) 
       shared={shared}
       me={me}
       session={session}
-      onChanged={onChanged}
       phaseLabel="開発"
       status={
         <>

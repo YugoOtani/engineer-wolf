@@ -12,7 +12,7 @@ import type { ErrorResponse } from '../../../shared/api.ts';
 import type { GameService } from '../service/game-service.ts';
 import { errorResponse, PLAYER_ID_HEADER, TOKEN_HEADER, validateAuthHeaders } from './common.ts';
 import { streamChanges } from './sse.ts';
-import { validateAction, validateCommand } from './game-input.ts';
+import { validateAction, validateCommand, validateSettings } from './game-input.ts';
 
 // ゲームを作るとき・参加するときの本文を検証する。value の型がそのまま hc 側のリクエストの型になる
 function validateName(value: { name?: unknown } | null, c: Context) {
@@ -49,6 +49,15 @@ export function gamesRoutes(service: GameService) {
         const gameId = c.req.param('gameId');
         const headers = c.req.valid('header');
         const result = service.leaveGame(gameId, headers[PLAYER_ID_HEADER], headers[TOKEN_HEADER]);
+        if (!result.ok) return errorResponse(c, result.error);
+        return c.body(null, 204);
+      })
+      // スプリント数・必要工数・役職の人数を決める（開始前、ホストだけ）
+      .put('/:gameId/settings', validator('header', validateAuthHeaders), validator('json', validateSettings), (c) => {
+        const gameId = c.req.param('gameId');
+        const headers = c.req.valid('header');
+        const settings = c.req.valid('json');
+        const result = service.configureGame(gameId, headers[PLAYER_ID_HEADER], headers[TOKEN_HEADER], settings);
         if (!result.ok) return errorResponse(c, result.error);
         return c.body(null, 204);
       })

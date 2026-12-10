@@ -21,7 +21,7 @@ export function Result({ session, shared, onLeave }: Props) {
   // 終わったゲームには必ず結果があるが、なければ何も出さない
   if (shared.result === null) return null;
   return (
-    <GameScreen shared={shared} me={null} phaseLabel="リリース判定" onLeave={onLeave}>
+    <GameScreen shared={shared} me={null} session={session} phaseLabel="リリース判定" onLeave={onLeave}>
       <Winner result={shared.result} />
       <Branches rows={finalRows(shared.areas, shared.result)} />
       <RoleReveal players={shared.players} result={shared.result} myId={session.playerId} />

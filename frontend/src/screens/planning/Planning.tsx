@@ -6,12 +6,14 @@ import { GameScreen } from '../game/GameScreen.tsx';
 import { PendingPlayers } from '../game/PendingPlayers.tsx';
 import type { SprintScreenProps } from '../game/sprintScreenProps.ts';
 import { useGameCommand } from '../game/useGameCommand.ts';
+import { MyHand } from './MyHand.tsx';
 
 export function Planning({ session, shared, me, onChanged, onLeave }: SprintScreenProps) {
   const { send, pending, error } = useGameCommand(session, shared.turn, onChanged);
   return (
-    <GameScreen {...{ session, shared, me, onChanged, onLeave }} phaseLabel="プランニング">
+    <GameScreen {...{ session, shared, me, onLeave }} phaseLabel="プランニング">
       <Branches rows={shared.areas} />
+      <MyHand hand={me.hand} />
       <Panel title="開発方針と作業分担">
         <div className="phase-form">
           <p>進捗を確認し、今スプリントの方針を話し合ってください。</p>

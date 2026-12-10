@@ -27,7 +27,7 @@ export type Command =
   | { kind: 'CRACK'; operation: CrackOperation }
   | { kind: 'EXCHANGE'; slot: number }
   | { kind: 'PASS' }
-  | { kind: 'CHAT'; message: string };
+  | { kind: 'CHAT'; message: string; to?: string };
 
 export function voteLeaders(candidates: readonly string[], votes: readonly { target: string }[]): string[] {
   const scores = candidates.map((id) => ({ id, count: votes.filter((v) => v.target === id).length }));
