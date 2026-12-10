@@ -12,11 +12,24 @@ export function SheetHeader({ title, onClose, onBack, focusClose = false }: Prop
   return (
     <header className="sheet-header">
       {onBack !== undefined && (
-        <button type="button" className="sheet-header-button" aria-label="戻る" onClick={onBack}>‹</button>
+        <button type="button" className="sheet-header-button" aria-label="戻る" onClick={onBack}>
+          <Icon path="M15 5l-7 7 7 7" />
+        </button>
       )}
       {title !== undefined && <h1 className="sheet-title">{title}</h1>}
       <button type="button" className="sheet-header-button sheet-close" aria-label="閉じる" onClick={onClose}
-        autoFocus={focusClose}>×</button>
+        autoFocus={focusClose}>
+        <Icon path="M6 6l12 12M18 6L6 18" />
+      </button>
     </header>
+  );
+}
+
+function Icon({ path }: { path: string }) {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={path} />
+    </svg>
   );
 }

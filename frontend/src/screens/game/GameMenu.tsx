@@ -19,7 +19,7 @@ export function GameMenu({ shared, onClose, onLeave }: Props) {
   return (
     <div className="private-sheet" role="dialog" aria-modal="true" aria-label={showRoles ? '役職一覧' : 'メニュー'}>
       <div className="private-sheet-inner">
-        <SheetHeader title={showRoles ? '役職一覧' : 'メニュー'} onClose={onClose}
+        <SheetHeader title={showRoles ? undefined : 'メニュー'} onClose={onClose}
           onBack={showRoles ? () => setShowRoles(false) : undefined} focusClose />
         {showRoles ? <RoleList settings={shared.settings} /> : (
           <nav className="menu-list" aria-label="メニュー">
