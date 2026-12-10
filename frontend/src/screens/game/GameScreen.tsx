@@ -11,7 +11,6 @@ import type { Session } from '../../session.ts';
 import { useStoredValue } from '../../useStoredValue.ts';
 import { GameHeader } from './GameHeader.tsx';
 import { GameMenu } from './GameMenu.tsx';
-import { MergeStatus } from './MergeStatus.tsx';
 import { PhaseStatus } from './PhaseStatus.tsx';
 import { PrivateSheet } from './PrivateSheet.tsx';
 
@@ -52,7 +51,6 @@ export function GameScreen({ shared, me, session, phaseLabel, status, onLeave, c
         onOpenMenu={() => setMenuOpen(true)}
       />
       <PhaseStatus shared={shared} phaseLabel={phaseLabel} />
-      <MergeStatus shared={shared} />
       {children}
       {me !== null && privateOpen && (
         <PrivateSheet me={me} commits={shared.commits} onClose={closePrivate} />

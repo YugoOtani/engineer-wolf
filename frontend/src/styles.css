@@ -252,6 +252,22 @@ button:disabled {
   border: 1px solid transparent;
 }
 
+/* ブランチの切れ目。前のブランチのコミットと分けて見せる */
+.branch + .branch {
+  position: relative;
+  margin-top: 9px;
+}
+
+.branch + .branch::before {
+  content: '';
+  position: absolute;
+  top: -6px;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--line-strong);
+}
+
 .branch.is-selected {
   border-color: var(--accent);
   background: var(--bg);
