@@ -34,6 +34,8 @@ export interface Player {
   specialty?: Specialist;
   notices: Notice[];
   hand: CardKind[];
+  /** 直前に手札を補充したときに引いたカード（§9 Phase 7）。次のスプリントの始めに本人に見せる */
+  drawn?: CardKind[];
   canMerge: boolean;
   submission?: Submission;
   ready: boolean;
@@ -431,7 +433,10 @@ export class Game {
   }
 
   #refillHands(): void {
-    for (const player of this.players) player.hand.push(...drawCards(HAND_SIZE - player.hand.length, this.#random));
+    for (const player of this.players) {
+      player.drawn = drawCards(HAND_SIZE - player.hand.length, this.#random);
+      player.hand.push(...player.drawn);
+    }
   }
 }
 

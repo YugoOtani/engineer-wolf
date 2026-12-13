@@ -254,6 +254,7 @@ describe('§10 情報の公開範囲', () => {
         notices: [],
         directMessages: [],
         hand: [],
+        drawn: [],
         submission: null,
         injectedCommitIds: [],
         confirmed: false,

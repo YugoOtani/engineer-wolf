@@ -79,6 +79,8 @@ export interface PrivateView {
   /** 自分が送ったか受け取った、2人だけのメッセージ */
   directMessages: { id: number; playerId: string; to: string; message: string }[];
   hand: CardKind[];
+  /** 直前に手札を補充したときに引いたカード */
+  drawn: CardKind[];
   submission: Action | null;
   injectedCommitIds: number[];
   confirmed: boolean;
@@ -176,6 +178,7 @@ export function privateView(game: Game, me: Player): PrivateView {
     directMessages: game.directMessages.filter((m) => m.playerId === me.id || m.to === me.id)
       .map(({ id, playerId, to, message }) => ({ id, playerId, to, message })),
     hand: [...me.hand],
+    drawn: [...(me.drawn ?? [])],
     submission: me.submission ? actionView(me.submission.chosen) : null,
     injectedCommitIds: me.role === 'SPY' ? game.commits.filter((c) =>
       c.playerId === me.id && c.intentional && !c.crackerId).map((c) => c.id) : [],

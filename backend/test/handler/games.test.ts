@@ -385,6 +385,7 @@ describe('GET /api/games/:gameId/private', () => {
       notices: [],
       directMessages: [],
       hand: [],
+      drawn: [],
       submission: null,
       injectedCommitIds: [],
       confirmed: false,

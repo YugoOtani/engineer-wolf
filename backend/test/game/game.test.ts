@@ -491,6 +491,15 @@ describe('§9 Phase 7 スプリント終了', () => {
     assert.ok(game.players.every((p) => p.hand.length === 3 && p.submission === undefined && !p.ready));
   });
 
+  it('補充で引いたカードを、次のスプリントの始めに本人に見せるため残す', () => {
+    const { game, setRandom } = controlledGame();
+    setRandom(0.39);
+    playSprint(game, ['FRONTEND', 'BACKEND', 'INFRA']);
+
+    // 1枚出したので1枚だけ引く。引いたカードは手札の最後に入る
+    assert.ok(game.players.every((p) => p.drawn?.length === 1 && p.hand.at(-1) === p.drawn[0]));
+  });
+
   it('次のスプリントでまたカードを出せ、コミットに新しいスプリント番号が付く', () => {
     const { game, setRandom } = controlledGame();
     setRandom(0.39);

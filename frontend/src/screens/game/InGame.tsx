@@ -6,6 +6,7 @@ import type { Session } from '../../session.ts';
 import { ChatProvider } from './ChatProvider.tsx';
 import { LeaveButton } from './LeaveButton.tsx';
 import { PhaseScreen } from './PhaseScreen.tsx';
+import { SprintTransition } from './SprintTransition.tsx';
 import { useGameState } from './useGameState.ts';
 
 export function InGame({ session, onLeave }: { session: Session; onLeave: () => void }) {
@@ -16,6 +17,8 @@ export function InGame({ session, onLeave }: { session: Session; onLeave: () => 
     return (
       <ChatProvider session={session} shared={state.shared} me={state.private} chatting={chatting} onChanged={reload}>
         <PhaseScreen session={session} state={state} onChanged={reload} onLeave={onLeave} />
+        {/* フェーズごとの画面の上に重ねる。フェーズが変わっても作り直さない */}
+        {chatting && <SprintTransition shared={state.shared} me={state.private} session={session} />}
         {/* 取り直しやつなぎ直しに失敗したときは、画面はそのままにして、上にエラーを重ねる */}
         {error !== null && (
           <div className="floating-error">
