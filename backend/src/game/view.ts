@@ -199,5 +199,6 @@ function noticeView({ sprint, message, details }: Notice): Notice {
 
 function actionView(action: Action): Action {
   if (action.card === 'REVIEW') return { card: action.card, commitId: action.commitId, injectBug: false };
+  if (action.card === 'TEST') return { card: action.card, area: action.area, injectBug: false, timing: action.timing };
   return { card: action.card, area: action.area, injectBug: action.injectBug };
 }

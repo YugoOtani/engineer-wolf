@@ -1,4 +1,4 @@
-// カードを出すための質問（§9 Phase 4）。アクション → 出し先 →（産業スパイだけ）仕込み → 提出 の順に1つずつ聞く。
+// カードを出すための質問（§9 Phase 4）。アクション → 出し先 →（テストだけ）タイミング →（産業スパイだけ）仕込み → 提出 の順に1つずつ聞く。
 // アクションでは、カードのほかに手札の交換とパスも選べる。パスを選んだら、出し先を聞かずに提出へ進む。
 // 答えると次の質問へ進み、上の見出しで前の質問に戻れる。出したら onSubmitted を呼び、状態を取り直してもらう
 
@@ -18,6 +18,7 @@ import { ExchangeQuestion } from './ExchangeQuestion.tsx';
 import { InjectQuestion } from './InjectQuestion.tsx';
 import { questionTabs, type Step } from './questionTabs.ts';
 import { SubmitQuestion } from './SubmitQuestion.tsx';
+import { TimingQuestion } from './TimingQuestion.tsx';
 import { useGameCommand } from '../game/useGameCommand.ts';
 
 interface Props {
@@ -63,11 +64,7 @@ export function ActionForm({ session, hand, areas, commits, turn, isSpy, canExch
   }
 
   async function submitCard() {
-    const { card, area, commitId } = draft;
-    if (card === null) return;
-    const json = card === 'REVIEW'
-      ? commitId === null ? null : { card, commitId, injectBug: false, turn }
-      : area === null ? null : { card, area, injectBug: isImplementation(card) && (draft.injectBug ?? false), turn };
+    const json = actionJson(draft, turn);
     if (json === null) return;
     const res = await api.games[':gameId'].actions.$post({
       param: { gameId: session.gameId },
@@ -93,9 +90,18 @@ export function ActionForm({ session, hand, areas, commits, turn, isSpy, canExch
       {step === 'area' && (draft.card === 'REVIEW'
         ? <CommitQuestion commits={commits} selected={draft.commitId} onSelect={(commitId) => answer({ commitId })} />
         : <AreaQuestion areas={areas} selected={draft.area} onSelect={(area) => answer({ area })} />)}
+      {step === 'timing' && <TimingQuestion selected={draft.timing} onSelect={(timing) => answer({ timing })} />}
       {step === 'inject' && <InjectQuestion selected={draft.injectBug} onSelect={(injectBug) => answer({ injectBug })} />}
       {step === 'submit' && <SubmitQuestion draft={draft} isSpy={isSpy} onSubmit={submit} onRestart={restart} />}
       <ErrorMessage message={error ?? passCommand.error} />
     </Dock>
   );
+}
+
+/** 下書きから、出すカードの本文を作る。答えていない質問があれば null */
+function actionJson({ card, area, commitId, timing, injectBug }: Draft, turn: number) {
+  if (card === 'REVIEW') return commitId === null ? null : { card, commitId, injectBug: false, turn };
+  if (card === null || area === null) return null;
+  if (card === 'TEST') return timing === null ? null : { card, area, timing, injectBug: false, turn };
+  return { card, area, injectBug: isImplementation(card) && (injectBug ?? false), turn };
 }

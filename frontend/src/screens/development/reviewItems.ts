@@ -2,7 +2,7 @@
 
 import type { ReviewItem } from '../../components/ReviewList.tsx';
 import { commitHash } from '../../commitText.ts';
-import { AREA_LABELS, CARD_LABELS, isImplementation } from '../../labels.ts';
+import { AREA_LABELS, CARD_LABELS, TIMING_LABELS, isImplementation } from '../../labels.ts';
 import type { Draft } from './draft.ts';
 
 export function reviewItems(draft: Draft, isSpy: boolean): ReviewItem[] {
@@ -12,6 +12,7 @@ export function reviewItems(draft: Draft, isSpy: boolean): ReviewItem[] {
     draft.card === 'REVIEW'
       ? { name: '対象コミット', value: draft.commitId === null ? null : commitHash(draft.commitId) }
       : { name: '出し先', value: draft.area === null ? null : AREA_LABELS[draft.area] },
+    ...(draft.card === 'TEST' ? [{ name: 'タイミング', value: draft.timing === null ? null : TIMING_LABELS[draft.timing] }] : []),
     ...(isSpy && isImplementation(draft.card) ? [{ name: '仕込み', value: injectLabel(draft.injectBug) }] : []),
   ];
 }

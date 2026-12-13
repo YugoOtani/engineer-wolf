@@ -1,4 +1,4 @@
-// 確定した行動を、実装 → バグ修正 → テスト → コードレビューの順で処理する（§7、§9 Phase 5）。
+// 確定した行動を、（前に行う）テスト → 実装 → バグ修正 →（後に行う）テスト → コードレビューの順で処理する（§7、§9 Phase 5）。
 import type { Area, AreaState } from './areas.ts';
 import { isImplementation, type Action, type CardKind } from './cards.ts';
 import type { Player } from './game.ts';
@@ -50,12 +50,20 @@ interface Pipeline {
   abilityHistory: AbilityUse[];
 }
 
+/** 処理する順。同じ段の行動は参加順に処理する */
+const PIPELINE: readonly ((action: Action) => boolean)[] = [
+  (action) => action.card === 'TEST' && action.timing === 'BEFORE',
+  (action) => isImplementation(action.card),
+  (action) => action.card === 'FIX',
+  (action) => action.card === 'TEST' && action.timing === 'AFTER',
+  (action) => action.card === 'REVIEW',
+];
+
 export function runPipeline(game: Pipeline, random: Random): void {
-  const order: readonly CardKind[][] = [['IMPLEMENT', 'AI_IMPLEMENT'], ['FIX'], ['TEST'], ['REVIEW']];
-  for (const cards of order) {
+  for (const inStage of PIPELINE) {
     for (const player of game.players) {
       const action = player.submission?.executed;
-      if (action && cards.includes(action.card)) recordCommit(game, player, action, random);
+      if (action && inStage(action)) recordCommit(game, player, action, random);
     }
   }
 }

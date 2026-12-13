@@ -3,7 +3,7 @@ import type { Context } from 'hono';
 
 import type { ErrorResponse } from '../../../shared/api.ts';
 import { AREAS, type RequiredWork } from '../game/areas.ts';
-import { CARD_KINDS, type Action } from '../game/cards.ts';
+import { CARD_KINDS, TEST_TIMINGS, type Action } from '../game/cards.ts';
 import { ROLES, type RoleCounts } from '../game/roles.ts';
 import type { GameSettings } from '../game/settings.ts';
 import { CRACK_OPERATIONS, type Command, type CrackOperation } from '../game/sprint.ts';
@@ -12,6 +12,7 @@ export function validateAction(value: unknown, c: Context) {
   if (!isRecord(value) || !isOneOf(value.card, CARD_KINDS)) return invalid(c, '出すカードを選んでください');
   if (typeof value.injectBug !== 'boolean') return invalid(c, 'バグを入れるかどうかを選んでください');
   if (value.turn !== undefined && !isId(value.turn)) return invalid(c, '画面を更新してください');
+  if (value.card === 'TEST' && !isOneOf(value.timing, TEST_TIMINGS)) return invalid(c, 'テストのタイミングを選んでください');
   const action = readAction(value, value.card, value.injectBug);
   if (!action) return invalid(c, value.card === 'REVIEW' ? '調査するコミットを選んでください' : '作業する開発領域を選んでください');
   return { ...action, turn: value.turn };
@@ -19,7 +20,9 @@ export function validateAction(value: unknown, c: Context) {
 
 function readAction(value: Record<string, unknown>, card: Action['card'], injectBug: boolean): Action | undefined {
   if (card === 'REVIEW') return isId(value.commitId) ? { card, commitId: value.commitId, injectBug } : undefined;
-  return isOneOf(value.area, AREAS) ? { card, area: value.area, injectBug } : undefined;
+  if (!isOneOf(value.area, AREAS)) return undefined;
+  if (card === 'TEST') return isOneOf(value.timing, TEST_TIMINGS) ? { card, area: value.area, injectBug, timing: value.timing } : undefined;
+  return { card, area: value.area, injectBug };
 }
 
 export function validateCommand(value: unknown, c: Context) {

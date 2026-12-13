@@ -153,6 +153,8 @@ describe('POST /api/games/:gameId/actions', () => {
       [{ card: 'AI', area: 'BACKEND', injectBug: false }, '出すカードを選んでください'],
       [{ card: 'IMPLEMENT', area: 'DB', injectBug: false }, '作業する開発領域を選んでください'],
       [{ card: 'IMPLEMENT', area: 'BACKEND' }, 'バグを入れるかどうかを選んでください'],
+      [{ card: 'TEST', area: 'BACKEND', injectBug: false }, 'テストのタイミングを選んでください'],
+      [{ card: 'TEST', area: 'BACKEND', injectBug: false, timing: 'LATER' }, 'テストのタイミングを選んでください'],
     ] as const;
     for (const [body, error] of cases) {
       const res = await postAction(app, me, body);

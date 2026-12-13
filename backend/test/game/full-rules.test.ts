@@ -40,7 +40,7 @@ describe('§7 カード抽選と §9 CI/CD', () => {
     ]);
   });
 
-  it('実装→修正→テスト→レビューの順で処理し、レビューは意図を伏せる', () => {
+  it('実装→修正→（後に行う）テスト→レビューの順で処理し、レビューは意図を伏せる', () => {
     const rolls = setup(6);
     const { game, players } = rolls;
     enterDevelopment(game);
@@ -55,7 +55,7 @@ describe('§7 カード抽選と §9 CI/CD', () => {
     repairer.hand = ['FIX'];
     reviewer.hand = ['REVIEW'];
 
-    assert.ok(game.submit(qa.id, { card: 'TEST', area: 'FRONTEND', injectBug: false }).ok);
+    assert.ok(game.submit(qa.id, { card: 'TEST', area: 'FRONTEND', injectBug: false, timing: 'AFTER' }).ok);
     assert.ok(game.submit(reviewer.id, { card: 'REVIEW', commitId: 1, injectBug: false }).ok);
     assert.ok(game.submit(repairer.id, { card: 'FIX', area: 'FRONTEND', injectBug: false }).ok);
     assert.ok(game.submit(author.id, { card: 'AI_IMPLEMENT', area: 'FRONTEND', injectBug: false }).ok);
@@ -70,6 +70,28 @@ describe('§7 カード抽選と §9 CI/CD', () => {
     });
     assert.deepEqual(view.commits[4].result, { kind: 'REVIEW', commitId: 1, bug: true });
     assert.equal('intentional' in view.commits[0], false);
+  });
+
+  it('前に行うテストは、ほかの人の実装・修正より先に処理し、その時点の残存バグ数を出す', () => {
+    const { game, players } = setup(6);
+    enterDevelopment(game);
+    const qa = byRole(players, 'QA');
+    const repairer = players.find((p) => p !== qa)!;
+    game.areas.find((state) => state.area === 'FRONTEND')!.bugs = 2;
+    qa.hand = ['TEST'];
+    repairer.hand = ['FIX'];
+
+    assert.ok(game.submit(repairer.id, { card: 'FIX', area: 'FRONTEND', injectBug: false }).ok);
+    assert.ok(game.submit(qa.id, { card: 'TEST', area: 'FRONTEND', injectBug: false, timing: 'BEFORE' }).ok);
+    for (const player of players.filter((p) => !p.submission)) assert.ok(game.command(player, { kind: 'PASS' }).ok);
+    enterRetro(game);
+
+    const view = sharedView(game, noConnections);
+    assert.deepEqual(view.commits.map((commit) => commit.card), ['TEST', 'FIX']);
+    assert.deepEqual(view.commits[0].result, {
+      kind: 'TEST', counts: game.areas.map(({ area }) => ({ area, bugs: area === 'FRONTEND' ? 2 : 0 })),
+    });
+    assert.deepEqual(view.commits[1].result, { kind: 'FIX', fixed: true });
   });
 
   it('パスしても手札は消費せず、交換した札以外は持ち越す', () => {

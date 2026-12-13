@@ -28,8 +28,15 @@ export function drawCards(count: number, random: Random): CardKind[] {
   return Array.from({ length: count }, () => drawCard(random));
 }
 
+/** テストを、そのスプリントの実装・修正の前（BEFORE）と後（AFTER）のどちらで行うか */
+export const TEST_TIMINGS = ['BEFORE', 'AFTER'] as const;
+export type TestTiming = (typeof TEST_TIMINGS)[number];
+
+export const TIMING_NAMES: Record<TestTiming, string> = { BEFORE: '実装・修正の前', AFTER: '実装・修正の後' };
+
 export type Action =
-  | { card: ImplementationCard | 'TEST' | 'FIX'; area: Area; injectBug: boolean }
+  | { card: ImplementationCard | 'FIX'; area: Area; injectBug: boolean }
+  | { card: 'TEST'; area: Area; injectBug: boolean; timing: TestTiming }
   | { card: 'REVIEW'; commitId: number; injectBug: boolean };
 
 export function isImplementation(card: CardKind): card is ImplementationCard {

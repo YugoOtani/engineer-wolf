@@ -1,6 +1,6 @@
 // 管理フェーズで選んだ対象と、開発中の架空のPC操作（§5.4、§5.6、§5.8）。
 import type { Area } from './areas.ts';
-import { CARD_NAMES, isImplementation, type Action, type CardKind } from './cards.ts';
+import { CARD_NAMES, TIMING_NAMES, isImplementation, type Action, type CardKind } from './cards.ts';
 import type { Commit } from './cicd.ts';
 import type { Player } from './game.ts';
 import type { CrackKind, CrackOperation } from './sprint.ts';
@@ -105,6 +105,8 @@ function replaceCard(game: ManagedSprint, action: Action, card: CardKind | undef
   if (card === 'REVIEW') return previous && { card, commitId: previous.id, injectBug: false };
   const area = action.card === 'REVIEW' ? game.commits.find((commit) => commit.id === action.commitId)?.area : action.area;
   if (area === undefined) return undefined;
+  // カードを変えられてテストになったときは、元の決まりどおり実装・修正の後に行う
+  if (card === 'TEST') return { card, area, injectBug: false, timing: 'AFTER' };
   return { card, area, injectBug: isImplementation(card) && action.injectBug };
 }
 
@@ -144,5 +146,6 @@ function recordAbility(game: ManagedSprint, actor: Player, target: Player, detai
 function describe(action: Action | null | undefined): string {
   if (!action) return 'なし';
   const target = action.card === 'REVIEW' ? `コミット #${action.commitId}` : AREA_NAMES[action.area];
-  return `${CARD_NAMES[action.card]}（${target}）`;
+  const timing = action.card === 'TEST' ? `、${TIMING_NAMES[action.timing]}` : '';
+  return `${CARD_NAMES[action.card]}（${target}${timing}）`;
 }
