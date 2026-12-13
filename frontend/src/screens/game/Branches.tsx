@@ -1,13 +1,14 @@
 // 開発領域ごとの進捗（§3、§10 全員に公開）を、ブランチのように並べる。1工数を1マスで出す。
 // - before: それより後ろの done までのマスを、そのスプリントで実装された分として緑にし、数字の横に「+2」のように出す（振り返り）
 // - preview: 出したあとの進捗の見込み。増える分を枠だけのマスで重ねる（カードを選んでいるとき）
-// history を渡すと、各ブランチの下にその領域のコミットを並べる。コミットを押すと、その詳細を画面いっぱいに出す
+// history を渡すと、各ブランチの下にその領域のコミットとテスト結果を並べる。コミットを押すと、その詳細を画面いっぱいに出す
 
 import { useState, type CSSProperties, type ReactNode } from 'react';
 
 import type { SharedView } from '../../api.ts';
 import { BranchIcon } from '../../components/BranchIcon.tsx';
 import { Panel } from '../../components/Panel.tsx';
+import { isOnBranch } from '../../commitText.ts';
 import { AREA_CODES } from '../../labels.ts';
 import { BranchCommits } from './BranchCommits.tsx';
 import { CommitDetailSheet } from './CommitDetailSheet.tsx';
@@ -48,7 +49,8 @@ export function Branches({ rows, aside, history }: Props) {
       {rows.map((row) => (
         <Branch key={row.area} row={row}>
           {history && (
-            <BranchCommits commits={history.commits.filter((c) => c.area === row.area)} names={names} onSelect={setSelectedId} />
+            <BranchCommits area={row.area} commits={history.commits.filter((c) => isOnBranch(c, row.area))} names={names}
+              onSelect={setSelectedId} />
           )}
         </Branch>
       ))}

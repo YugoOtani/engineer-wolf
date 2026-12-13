@@ -36,3 +36,17 @@ export function commitResult(commit: Commit): string | null {
     case 'REVIEW': return `${commitHash(result.commitId)} にバグ混入${result.bug ? 'あり' : 'なし'}`;
   }
 }
+
+/**
+ * そのテストで分かった、領域の残存バグ数。テストでないか、その領域を調べていなければ undefined。
+ * QA のテストは全領域、ほかの人のテストは出した領域だけを調べる
+ */
+export function testedBugs(commit: Commit, area: Commit['area']): number | undefined {
+  if (commit.result?.kind !== 'TEST') return undefined;
+  return commit.result.counts.find((c) => c.area === area)?.bugs;
+}
+
+/** そのブランチ（領域）のログに出すか。テストは調べた領域すべてに出す */
+export function isOnBranch(commit: Commit, area: Commit['area']): boolean {
+  return commit.result?.kind === 'TEST' ? testedBugs(commit, area) !== undefined : commit.area === area;
+}

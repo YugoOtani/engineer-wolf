@@ -1,5 +1,5 @@
 // 振り返り（§9 Phase 6）。スプリントの結果（各領域の進捗と、その下に並べたそのスプリントのコミット、テスト結果）を見て話し合い、準備完了にする。
-// テストはコミットに混ぜず、別の表にする。進捗の右上の S1〜S4 のボタンで、前のスプリントの結果にも切り替えられる。
+// テスト結果は、ログの中の調べた位置に区切り線で出す。進捗の右上の S1〜S4 のボタンで、前のスプリントの結果にも切り替えられる。
 // 全員がそろうとサーバーがスプリントを終え、次のスプリントの開発フェーズに進む（最終スプリントならリリース判定をして終わる）
 
 import { useState } from 'react';
@@ -11,7 +11,6 @@ import { GameScreen } from '../game/GameScreen.tsx';
 import { ReadyForm } from './ReadyForm.tsx';
 import { sprintRows } from './sprintRows.ts';
 import { SprintTabs } from './SprintTabs.tsx';
-import { TestResults } from './TestResults.tsx';
 
 interface Props {
   session: Session;
@@ -44,9 +43,8 @@ export function Retro({ session, shared, me, onChanged, onLeave }: Props) {
       <Branches
         rows={sprintRows(shared.areas, shared.progress, viewSprint)}
         aside={<SprintTabs count={shared.sprint} current={viewSprint} onSelect={setViewSprint} />}
-        history={{ commits: commits.filter((c) => c.card !== 'TEST').reverse(), players: shared.players, myId: session.playerId }}
+        history={{ commits: [...commits].reverse(), players: shared.players, myId: session.playerId }}
       />
-      <TestResults commits={commits} areas={shared.areas} players={shared.players} myId={session.playerId} />
       <div className="screen-spacer" />
       <ReadyForm
         session={session}
