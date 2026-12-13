@@ -1,4 +1,5 @@
 // カードを出すための質問（§9 Phase 4）。アクション → 出し先 →（産業スパイだけ）仕込み → 提出 の順に1つずつ聞く。
+// アクションでは、カードのほかに手札の交換とパスも選べる。パスを選んだら、出し先を聞かずに提出へ進む。
 // 答えると次の質問へ進み、上の見出しで前の質問に戻れる。出したら onSubmitted を呼び、状態を取り直してもらう
 
 import { useState } from 'react';
@@ -13,9 +14,11 @@ import { AreaQuestion } from './AreaQuestion.tsx';
 import { CardQuestion } from './CardQuestion.tsx';
 import { CommitQuestion } from './CommitQuestion.tsx';
 import { EMPTY_DRAFT, type Draft } from './draft.ts';
+import { ExchangeQuestion } from './ExchangeQuestion.tsx';
 import { InjectQuestion } from './InjectQuestion.tsx';
 import { questionTabs, type Step } from './questionTabs.ts';
 import { SubmitQuestion } from './SubmitQuestion.tsx';
+import { useGameCommand } from '../game/useGameCommand.ts';
 
 interface Props {
   session: Session;
@@ -24,14 +27,20 @@ interface Props {
   commits: SharedView['commits'];
   turn: number;
   isSpy: boolean;
+  /** このスプリントでまだ手札を交換していないか */
+  canExchange: boolean;
   draft: Draft;
   onDraftChange: (draft: Draft) => void;
   onSubmitted: () => void;
+  /** 手札を交換したあとに呼ぶ。手札が変わるので、下書きを捨てて選び直してもらう */
+  onExchanged: () => void;
 }
 
-export function ActionForm({ session, hand, areas, commits, turn, isSpy, draft, onDraftChange, onSubmitted }: Props) {
+export function ActionForm({ session, hand, areas, commits, turn, isSpy, canExchange, draft, onDraftChange, onSubmitted, onExchanged }: Props) {
   const [step, setStep] = useState<Step>('card');
+  const [exchanging, setExchanging] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const passCommand = useGameCommand(session, turn, onSubmitted);
   const tabs = questionTabs(draft, isSpy);
 
   /** 答えを下書きに入れ、次の質問へ進む */
@@ -48,6 +57,12 @@ export function ActionForm({ session, hand, areas, commits, turn, isSpy, draft, 
   }
 
   async function submit() {
+    setError(null);
+    if (draft.pass) await passCommand.send({ kind: 'PASS' });
+    else await submitCard();
+  }
+
+  async function submitCard() {
     const { card, area, commitId } = draft;
     if (card === null) return;
     const json = card === 'REVIEW'
@@ -69,14 +84,18 @@ export function ActionForm({ session, hand, areas, commits, turn, isSpy, draft, 
 
   return (
     <Dock label="カードを出す" header={<QuestionTabs tabs={tabs} current={step} onSelect={setStep} />}>
-      {step === 'card' && <CardQuestion hand={hand} selected={draft.slot}
-        onSelect={(slot) => answer({ card: hand[slot] ?? null, slot })} />}
+      {step === 'card' && (exchanging
+        ? <ExchangeQuestion session={session} turn={turn} hand={hand} onExchanged={onExchanged} onCancel={() => setExchanging(false)} />
+        : <CardQuestion hand={hand} selected={draft.slot} passSelected={draft.pass} canExchange={canExchange}
+          onSelect={(slot) => answer({ card: hand[slot] ?? null, slot })}
+          onExchange={() => setExchanging(true)}
+          onPass={() => answer({ card: null, pass: true })} />)}
       {step === 'area' && (draft.card === 'REVIEW'
         ? <CommitQuestion commits={commits} selected={draft.commitId} onSelect={(commitId) => answer({ commitId })} />
         : <AreaQuestion areas={areas} selected={draft.area} onSelect={(area) => answer({ area })} />)}
       {step === 'inject' && <InjectQuestion selected={draft.injectBug} onSelect={(injectBug) => answer({ injectBug })} />}
       {step === 'submit' && <SubmitQuestion draft={draft} isSpy={isSpy} onSubmit={submit} onRestart={restart} />}
-      <ErrorMessage message={error} />
+      <ErrorMessage message={error ?? passCommand.error} />
     </Dock>
   );
 }

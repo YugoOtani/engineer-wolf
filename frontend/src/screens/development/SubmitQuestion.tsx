@@ -19,7 +19,7 @@ export function SubmitQuestion({ draft, isSpy, onSubmit, onRestart }: Props) {
       <ReviewList items={items} />
       <OptionList
         options={[
-          { key: 'submit', label: '提出する', disabled: items.some((item) => item.value === null) },
+          { key: 'submit', label: draft.pass ? 'パスする' : '提出する', disabled: items.some((item) => item.value === null) },
           { key: 'restart', label: '最初から選び直す' },
         ]}
         onSelect={(key) => (key === 'submit' ? onSubmit() : onRestart())}

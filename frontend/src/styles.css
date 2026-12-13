@@ -82,7 +82,7 @@ button:disabled {
   font-size: 13px;
 }
 
-.phase-form, .sprint-details {
+.phase-form {
   display: grid;
   gap: 8px;
   padding: 12px;
@@ -103,18 +103,6 @@ button:disabled {
   border: 1px solid var(--line-strong);
   border-radius: 6px;
   font: inherit;
-}
-
-.sprint-details {
-  margin: 0 12px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-}
-
-.sprint-details summary {
-  cursor: pointer;
-  overflow-wrap: anywhere;
 }
 
 .ability-history li {

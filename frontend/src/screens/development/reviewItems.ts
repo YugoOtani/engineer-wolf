@@ -6,6 +6,7 @@ import { AREA_LABELS, CARD_LABELS, isImplementation } from '../../labels.ts';
 import type { Draft } from './draft.ts';
 
 export function reviewItems(draft: Draft, isSpy: boolean): ReviewItem[] {
+  if (draft.pass) return [{ name: 'アクション', value: 'パス' }];
   return [
     { name: 'アクション', value: draft.card === null ? null : CARD_LABELS[draft.card] },
     draft.card === 'REVIEW'

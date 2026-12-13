@@ -10,6 +10,8 @@ export interface Draft {
   commitId: number | null;
   /** 意図的にバグを入れるか（産業スパイだけが答える）。まだ答えていなければ null */
   injectBug: boolean | null;
+  /** カードを出さずにこのスプリントをパスするか */
+  pass: boolean;
 }
 
-export const EMPTY_DRAFT: Draft = { card: null, slot: null, area: null, commitId: null, injectBug: null };
+export const EMPTY_DRAFT: Draft = { card: null, slot: null, area: null, commitId: null, injectBug: null, pass: false };

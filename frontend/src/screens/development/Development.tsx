@@ -12,7 +12,6 @@ import { Branches } from '../game/Branches.tsx';
 import { GameScreen } from '../game/GameScreen.tsx';
 import { ActionForm } from './ActionForm.tsx';
 import { EMPTY_DRAFT, type Draft } from './draft.ts';
-import { HandControls } from './HandControls.tsx';
 import { MySubmission } from './MySubmission.tsx';
 import { previewRows } from './previewRows.ts';
 
@@ -42,8 +41,6 @@ export function Development({ session, shared, me, onChanged, onLeave }: Props) 
       <Branches rows={previewRows(shared.areas, selection, me)}
         history={{ commits: [...shared.commits].reverse(), players: shared.players, myId: session.playerId }} />
       <div className="screen-spacer" />
-      {me.submission === null && !me.passed && <HandControls session={session} turn={shared.turn} me={me} onChanged={onChanged}
-        onExchange={() => { setDraft(EMPTY_DRAFT); setFormVersion((version) => version + 1); }} />}
       {me.passed ? <Panel title="パスしました"><p>全員の提出を待っています。</p></Panel> : me.submission === null ? (
         <ActionForm
           key={formVersion}
@@ -53,9 +50,11 @@ export function Development({ session, shared, me, onChanged, onLeave }: Props) 
           commits={reviewable}
           turn={shared.turn}
           isSpy={me.role === 'SPY'}
+          canExchange={!me.exchanged}
           draft={draft}
           onDraftChange={setDraft}
           onSubmitted={onChanged}
+          onExchanged={() => { setDraft(EMPTY_DRAFT); setFormVersion((version) => version + 1); onChanged(); }}
         />
       ) : (
         <MySubmission submission={me.submission} players={shared.players} />
