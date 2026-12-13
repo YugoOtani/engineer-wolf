@@ -93,6 +93,15 @@ export const CARD_LABELS = {
   REVIEW: 'コードレビュー',
 } as const satisfies Record<CardKind, string>;
 
+/**
+ * 手札を出す順に並べた、手札での位置の一覧。同じカードが続くように、カードの種類の順（CARD_LABELS の順）に並べる。
+ * 例: [テスト, 通常実装, 通常実装] なら [1, 2, 0]（通常実装、通常実装、テスト）。位置は変えないので、提出や交換にはそのまま使える
+ */
+export function handOrder(hand: readonly CardKind[]): number[] {
+  const kinds = Object.keys(CARD_LABELS);
+  return hand.map((_, slot) => slot).sort((a, b) => kinds.indexOf(hand[a] ?? '') - kinds.indexOf(hand[b] ?? ''));
+}
+
 /** カードの効果（§7）。カードを選ぶときに出す */
 export const CARD_DESCRIPTIONS = {
   IMPLEMENT: '進捗 +1・バグ率 1/6',
