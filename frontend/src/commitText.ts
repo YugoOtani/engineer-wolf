@@ -32,7 +32,7 @@ export function commitResult(commit: Commit): string | null {
   switch (result.kind) {
     case 'NOT_MERGED': return 'マージ未承認';
     case 'FIX': return result.fixed ? '1件修正' : '修正対象なし';
-    case 'TEST': return result.counts.map(({ area, bugs }) => `${AREA_LABELS[area]} ${bugs}件`).join('、');
+    case 'TEST': return result.counts.map(({ area, bugs }) => `${AREA_LABELS[area]} 残りバグ${bugs}件`).join('、');
     case 'REVIEW': return `${commitHash(result.commitId)} にバグ混入${result.bug ? 'あり' : 'なし'}`;
   }
 }

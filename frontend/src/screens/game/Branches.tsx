@@ -1,7 +1,8 @@
 // 開発領域ごとの進捗（§3、§10 全員に公開）を、ブランチのように並べる。1工数を1マスで出す。
 // - before: それより後ろの done までのマスを、そのスプリントで実装された分として緑にし、数字の横に「+2」のように出す（振り返り）
 // - preview: 出したあとの進捗の見込み。増える分を枠だけのマスで重ねる（カードを選んでいるとき）
-// history を渡すと、各ブランチの下にその領域のコミットとテスト結果を並べる。コミットを押すと、その詳細を画面いっぱいに出す
+// history を渡すと、各ブランチの下にその領域のコミットとテスト結果を並べる。コミットを押すと、その詳細を画面いっぱいに出す。
+// レビューの詳細からは、レビューしたコミットの詳細へ進める（‹ で戻る）
 
 import { useState, type CSSProperties, type ReactNode } from 'react';
 
@@ -26,9 +27,12 @@ export interface BranchRow {
   status?: { text: string; tone?: 'good' | 'bug' };
 }
 
-/** ブランチの下に並べるコミット（§10 実行されたカード・使用者・作業対象は全員に公開）。並び順は渡された順のまま */
+/** ブランチの下に並べるコミット（§10 実行されたカード・使用者・作業対象は全員に公開）。並び順は渡された順のまま（CI/CD で適用された順に渡し、上を古くする） */
 export interface BranchHistory {
+  /** 全スプリントのコミット。レビューしたコミットを引くので、sprint で絞るときも全部渡す */
   commits: SharedView['commits'];
+  /** このスプリントのコミットだけを出す。省くと全スプリントを、スプリントの見出しを挟んで出す */
+  sprint?: number;
   players: SharedView['players'];
   myId: string;
 }
@@ -40,22 +44,28 @@ interface Props {
 }
 
 export function Branches({ rows, aside, history }: Props) {
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  // 開いた詳細の順。最後のものを出し、‹ で1つ前に戻る
+  const [opened, setOpened] = useState<number[]>([]);
   const names = new Map(history?.players.map((p) => [p.id, p.id === history.myId ? 'あなた' : p.name]));
-  const selected = history?.commits.find((c) => c.id === selectedId);
+  const shown = history?.commits.filter((c) => history.sprint === undefined || c.sprint === history.sprint) ?? [];
+  const selected = history?.commits.find((c) => c.id === opened.at(-1));
+  const reviewed = history?.commits.find((c) => selected?.result?.kind === 'REVIEW' && c.id === selected.result.commitId);
 
   return (
     <Panel title="進捗" aside={aside}>
       {rows.map((row) => (
         <Branch key={row.area} row={row}>
           {history && (
-            <BranchCommits area={row.area} commits={history.commits.filter((c) => isOnBranch(c, row.area))} names={names}
-              onSelect={setSelectedId} />
+            <BranchCommits area={row.area} commits={shown.filter((c) => isOnBranch(c, row.area))} names={names}
+              showSprints={history.sprint === undefined} onSelect={(id) => setOpened([id])} />
           )}
         </Branch>
       ))}
       {selected !== undefined && (
-        <CommitDetailSheet commit={selected} author={names.get(selected.playerId) ?? ''} onClose={() => setSelectedId(null)} />
+        <CommitDetailSheet commit={selected} reviewed={reviewed} names={names}
+          onOpen={(id) => setOpened([...opened, id])}
+          onBack={opened.length > 1 ? () => setOpened(opened.slice(0, -1)) : undefined}
+          onClose={() => setOpened([])} />
       )}
     </Panel>
   );

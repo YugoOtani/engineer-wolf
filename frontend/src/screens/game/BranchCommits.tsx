@@ -1,40 +1,54 @@
-// 1つのブランチ（開発領域）に積んだコミット。ブランチの進捗の下に並べ、押すとそのコミットを選ぶ。
+// 1つのブランチ（開発領域）に積んだコミット。ブランチの進捗の下に、CI/CD で適用された順（上が古い）に並べ、押すとそのコミットを選ぶ。
 // テストはコミットとは別の区切り線にして、調べた時点の位置に挟む。
+// showSprints のときは、スプリントが変わるところに「Sprint 2」の見出しを挟む（複数のスプリントをまとめて出すとき）。
 // バグが入ったかどうかは、終わるまで分からないので出さない
 
 import type { SharedView } from '../../api.ts';
-import { commitHash, commitSubject, testedBugs } from '../../commitText.ts';
+import { testedBugs } from '../../commitText.ts';
+import { CommitRow } from './CommitRow.tsx';
 import { TestMarker } from './TestMarker.tsx';
 
+type Commit = SharedView['commits'][number];
+
 interface Props {
-  area: SharedView['areas'][number]['area'];
-  commits: SharedView['commits'];
+  area: Commit['area'];
+  commits: readonly Commit[];
   /** プレイヤーの ID から、出す名前（自分なら「あなた」） */
   names: ReadonlyMap<string, string>;
+  showSprints: boolean;
   onSelect: (id: number) => void;
 }
 
-export function BranchCommits({ area, commits, names, onSelect }: Props) {
+export function BranchCommits({ area, commits, names, showSprints, onSelect }: Props) {
   if (commits.length === 0) return null;
   return (
     <ol className="branch-commits" aria-label="コミット">
-      {commits.map((c) => {
-        const bugs = testedBugs(c, area);
-        return (
-          <li key={c.id}>
-            {bugs !== undefined ? (
-              <TestMarker bugs={bugs} author={names.get(c.playerId)} onSelect={() => onSelect(c.id)} />
-            ) : (
-              <button type="button" className="commit" onClick={() => onSelect(c.id)}>
-                <span className="commit-dot" aria-hidden="true" />
-                <span className="commit-hash">{commitHash(c.id)}</span>
-                <span className="commit-message">{commitSubject(c)}</span>
-                <span className="commit-author">{names.get(c.playerId)}</span>
-              </button>
-            )}
-          </li>
-        );
-      })}
+      {commits.map((c, i) => (
+        <BranchEntry key={c.id} commit={c} area={area} names={names} onSelect={onSelect}
+          sprintHeading={showSprints && c.sprint !== commits[i - 1]?.sprint} />
+      ))}
     </ol>
+  );
+}
+
+interface EntryProps {
+  commit: Commit;
+  area: Commit['area'];
+  names: ReadonlyMap<string, string>;
+  /** このコミットの前にスプリントの見出しを出すか */
+  sprintHeading: boolean;
+  onSelect: (id: number) => void;
+}
+
+function BranchEntry({ commit, area, names, sprintHeading, onSelect }: EntryProps) {
+  const bugs = testedBugs(commit, area);
+  const author = names.get(commit.playerId);
+  return (
+    <li>
+      {sprintHeading && <span className="sprint-marker">Sprint {commit.sprint}</span>}
+      {bugs !== undefined
+        ? <TestMarker bugs={bugs} author={author} onSelect={() => onSelect(commit.id)} />
+        : <CommitRow commit={commit} author={author} onSelect={() => onSelect(commit.id)} />}
+    </li>
   );
 }

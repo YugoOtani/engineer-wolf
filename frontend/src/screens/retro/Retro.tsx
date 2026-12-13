@@ -25,7 +25,6 @@ export function Retro({ session, shared, me, onChanged, onLeave }: Props) {
   const [viewSprint, setViewSprint] = useState(shared.sprint);
   const ready = shared.players.find((p) => p.id === session.playerId)?.ready ?? false;
   const readyCount = shared.players.filter((p) => p.ready).length;
-  const commits = shared.commits.filter((c) => c.sprint === viewSprint);
 
   return (
     <GameScreen
@@ -43,7 +42,7 @@ export function Retro({ session, shared, me, onChanged, onLeave }: Props) {
       <Branches
         rows={sprintRows(shared.areas, shared.progress, viewSprint)}
         aside={<SprintTabs count={shared.sprint} current={viewSprint} onSelect={setViewSprint} />}
-        history={{ commits: [...commits].reverse(), players: shared.players, myId: session.playerId }}
+        history={{ commits: shared.commits, sprint: viewSprint, players: shared.players, myId: session.playerId }}
       />
       <div className="screen-spacer" />
       <ReadyForm

@@ -39,7 +39,7 @@ export function Development({ session, shared, me, onChanged, onLeave }: Props) 
       onLeave={onLeave}
     >
       <Branches rows={previewRows(shared.areas, selection, me)}
-        history={{ commits: [...shared.commits].reverse(), players: shared.players, myId: session.playerId }} />
+        history={{ commits: shared.commits, players: shared.players, myId: session.playerId }} />
       <div className="screen-spacer" />
       {me.passed ? <Panel title="パスしました"><p>全員の提出を待っています。</p></Panel> : me.submission === null ? (
         <ActionForm

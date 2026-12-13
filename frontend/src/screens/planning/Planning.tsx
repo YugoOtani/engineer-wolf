@@ -13,7 +13,7 @@ export function Planning({ session, shared, me, onChanged, onLeave }: SprintScre
   return (
     <GameScreen {...{ session, shared, me, onLeave }} phaseLabel="プランニング">
       <Branches rows={shared.areas}
-        history={{ commits: [...shared.commits].reverse(), players: shared.players, myId: session.playerId }} />
+        history={{ commits: shared.commits, players: shared.players, myId: session.playerId }} />
       <MyHand hand={me.hand} />
       <div className="screen-spacer" />
       <div className="screen-bottom">

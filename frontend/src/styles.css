@@ -409,7 +409,7 @@ button:disabled {
   color: var(--dim);
 }
 
-/* ブランチのログに挟むテスト結果（--- test: バグ2件 --- の区切り線） */
+/* ブランチのログに挟むテスト結果（--- test: 残りバグ2件 --- の区切り線） */
 .test-marker {
   position: relative;
   box-sizing: border-box;
@@ -457,6 +457,26 @@ button:disabled {
   color: var(--dim);
 }
 
+/* 複数のスプリントをまとめて出すログで、スプリントが変わるところに挟む見出し。ブランチの線は切らずに通す */
+.sprint-marker {
+  position: relative;
+  display: block;
+  padding: 10px 4px 2px 18px;
+  color: var(--dim);
+  font-size: 12px;
+}
+
+.sprint-marker::before {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--lane);
+  opacity: 0.55;
+}
+
 /* コミットの詳細 */
 
 .commit-detail-message {
@@ -465,6 +485,13 @@ button:disabled {
   border-left: 3px solid var(--lane);
   font-family: var(--font-mono);
   overflow-wrap: anywhere;
+}
+
+.commit-detail-sub {
+  margin: 0 0 4px;
+  color: var(--dim);
+  font-size: 13px;
+  font-weight: normal;
 }
 
 .commit-detail .review dd {
