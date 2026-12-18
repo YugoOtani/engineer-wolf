@@ -1,4 +1,4 @@
-// 開始前の待合室。ゲームIDと参加者を大きく出す。ルールは出さず、ホストには右上の歯車でルールの画面を開かせる。
+// 開始前の待合室。ゲームIDと参加者を大きく出す。ゲームIDの下に、参加用のリンクを共有するボタンを置く。ルールは出さず、ホストには右上の歯車でルールの画面を開かせる。
 // 抜けるボタンは左上のアイコンにして目立たせない。ホストのゲームを始めるボタンは画面の下に固定する
 
 import { useState } from 'react';
@@ -9,6 +9,7 @@ import { LeaveGameButton } from './LeaveGameButton.tsx';
 import { OpenRulesButton } from './OpenRulesButton.tsx';
 import { PlayerList } from './PlayerList.tsx';
 import { RulesScreen } from './RulesScreen.tsx';
+import { ShareJoinLinkButton } from './ShareJoinLinkButton.tsx';
 import { StartGameButton } from './StartGameButton.tsx';
 
 interface Props {
@@ -35,6 +36,7 @@ export function Lobby({ session, shared, onChanged, onLeave }: Props) {
       <header className="lobby-head">
         <span className="lobby-label">ゲームID</span>
         <span className="game-id">{shared.gameId}</span>
+        <ShareJoinLinkButton gameId={shared.gameId} />
       </header>
       <PlayerList players={shared.players} hostId={shared.hostId} myId={session.playerId} />
       <div className="screen-spacer" />

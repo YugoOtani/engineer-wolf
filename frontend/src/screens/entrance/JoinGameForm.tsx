@@ -9,12 +9,14 @@ import type { Session } from '../../session.ts';
 
 interface Props {
   name: string;
+  /** 最初に入れておくゲームID（参加用のリンクから開いたとき） */
+  initialGameId: string;
   onNameChange: (name: string) => void;
   onEnter: (session: Session) => void;
 }
 
-export function JoinGameForm({ name, onNameChange, onEnter }: Props) {
-  const [gameId, setGameId] = useState('');
+export function JoinGameForm({ name, initialGameId, onNameChange, onEnter }: Props) {
+  const [gameId, setGameId] = useState(initialGameId);
   const [error, setError] = useState<string | null>(null);
 
   async function joinGame(e: SubmitEvent<HTMLFormElement>) {
@@ -29,7 +31,8 @@ export function JoinGameForm({ name, onNameChange, onEnter }: Props) {
 
   return (
     <form className="form" onSubmit={joinGame}>
-      <TextField label="名前" value={name} onChange={onNameChange} autoComplete="nickname" required />
+      {/* リンクから開いたときはゲームIDが入っているので、名前から打てるようにする */}
+      <TextField label="名前" value={name} onChange={onNameChange} autoComplete="nickname" autoFocus={initialGameId !== ''} required />
       {/* ゲームIDは大文字だけなので、小文字で打っても大文字にする */}
       <TextField
         label="ゲームID"
