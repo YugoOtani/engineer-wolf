@@ -9,13 +9,20 @@ type Area = SharedView['areas'][number]['area'];
 interface Props {
   areas: SharedView['areas'];
   selected: Area | null;
+  implementing: boolean;
   onSelect: (area: Area) => void;
 }
 
-export function AreaQuestion({ areas, selected, onSelect }: Props) {
+export function AreaQuestion({ areas, selected, implementing, onSelect }: Props) {
   return (
     <OptionList
-      options={areas.map((a) => ({ key: a.area, label: AREA_LABELS[a.area], selected: a.area === selected }))}
+      options={areas.map((a) => {
+        const locked = implementing && a.done >= a.required;
+        return {
+          key: a.area, label: AREA_LABELS[a.area], selected: a.area === selected,
+          disabled: locked, ...(locked && { description: '必要工数を消化済み' }),
+        };
+      })}
       onSelect={onSelect}
     />
   );

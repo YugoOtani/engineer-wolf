@@ -23,8 +23,7 @@ export function Management({ session, shared, me, onChanged, onLeave }: SprintSc
   };
 
   return (
-    <GameScreen {...{ session, shared, me, onLeave }} phaseLabel="管理"
-      status={<>確定 <b>{shared.management?.confirmedCount ?? 0}/{shared.players.length}</b></>}>
+    <GameScreen {...{ session, shared, me, onLeave }} phaseLabel="管理">
       <Panel title="管理操作">
         {me.confirmed ? <p>確定済み</p> : (
           <form className="phase-form" onSubmit={(event) => {

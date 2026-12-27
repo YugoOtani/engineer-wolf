@@ -1,13 +1,13 @@
 // 管理フェーズで選んだ対象と、開発中の架空のPC操作（§5.4、§5.6、§5.8）。
 import type { Area } from './areas.ts';
-import { CARD_NAMES, TIMING_NAMES, isImplementation, type Action, type CardKind } from './cards.ts';
+import { CARD_NAMES, isImplementation, type Action, type CardKind } from './cards.ts';
 import type { Commit } from './cicd.ts';
 import type { Player } from './game.ts';
 import type { CrackKind, CrackOperation } from './sprint.ts';
 
 export const AREA_NAMES: Record<Area, string> = { FRONTEND: 'フロントエンド', BACKEND: 'バックエンド', INFRA: 'インフラ' };
 const OPERATIONS: Record<CrackKind, string> = {
-  VIEW_HAND: '手札閲覧', CHANGE_CARD: 'カード変更', CHANGE_AREA: '作業領域変更',
+  CHANGE_CARD: 'カード変更', CHANGE_AREA: '作業領域変更',
   CHANGE_COMMIT: 'レビュー先変更', INJECT: 'バグ混入', INTERRUPT: '作業中断',
 };
 
@@ -44,50 +44,49 @@ function resolveAttack(game: ManagedSprint, attacker: Player, operation: CrackOp
     recordAbility(game, attacker, target, `クラッキング：${OPERATIONS[operation.kind]}（保護により失敗）`);
     return;
   }
-  const success = applyAttack(game, attacker, target, operation);
+  const success = applyAttack(game, target, operation);
   recordAbility(game, attacker, target, `クラッキング：${OPERATIONS[operation.kind]}${success ? '' : '（対象なし）'}`);
-  if (success && operation.kind !== 'VIEW_HAND') {
+  if (success) {
     target.cracked = true;
     notify(game, target, `あなたの行動が変更されました：${describe(target.submission?.executed)}`);
   }
-  if (success && operation.kind === 'INJECT' && target.submission && !target.submission.chosen.injectBug) {
-    target.submission.crackerId = attacker.id;
+  if (success && target.submission && (operation.kind === 'INJECT' || (operation.kind === 'CHANGE_CARD' && operation.action))) {
+    target.submission.crackerId = target.submission.executed?.injectBug ? attacker.id : undefined;
   }
-  if (success && operation.kind === 'VIEW_HAND') target.cracked = true;
   if (!success) notify(game, attacker, `${target.name}への操作に該当する対象がありませんでした`);
 }
 
-function applyAttack(game: ManagedSprint, attacker: Player, target: Player, operation: CrackOperation): boolean {
+function applyAttack(game: ManagedSprint, target: Player, operation: CrackOperation): boolean {
   const submission = target.submission;
-  const hand = handBeforeSubmission(target);
-  if (operation.kind === 'VIEW_HAND') {
-    notify(game, attacker, `${target.name}の手札：${hand.map((card) => CARD_NAMES[card]).join('、')}`);
-    return true;
-  }
   if (!submission?.executed) return false;
+  const hand = handBeforeSubmission(target);
 
   const changed = changeAction(game, submission.executed, hand, operation);
   if (changed === undefined) return false;
   if (operation.kind === 'CHANGE_CARD' && changed !== null) {
-    hand.splice(operation.slot, 1);
-    target.hand = hand;
+    const currentHand = handBeforeSubmission(target);
+    currentHand.splice(operation.slot, 1);
+    target.hand = currentHand;
+    submission.handIndex = operation.slot;
   }
   submission.executed = changed;
   return true;
 }
 
-function handBeforeSubmission(target: Player): CardKind[] {
+export function handBeforeSubmission(target: Player): CardKind[] {
   const hand = [...target.hand];
   const submission = target.submission;
-  if (submission) hand.splice(submission.handIndex, 0, submission.chosen.card);
+  if (submission) hand.splice(submission.handIndex, 0, (submission.executed ?? submission.chosen).card);
   return hand;
 }
 
 function changeAction(
-  game: ManagedSprint, action: Action, hand: CardKind[], operation: Exclude<CrackOperation, { kind: 'VIEW_HAND' }>,
+  game: ManagedSprint, action: Action, hand: CardKind[], operation: CrackOperation,
 ): Action | null | undefined {
   switch (operation.kind) {
-    case 'CHANGE_CARD': return replaceCard(game, action, hand[operation.slot]);
+    case 'CHANGE_CARD': return operation.action
+      ? (operation.action.card === hand[operation.slot] ? operation.action : undefined)
+      : replaceCard(game, action, hand[operation.slot]);
     case 'CHANGE_AREA':
       return action.card === 'REVIEW' || action.area === operation.area ? undefined : { ...action, area: operation.area };
     case 'CHANGE_COMMIT':
@@ -105,8 +104,7 @@ function replaceCard(game: ManagedSprint, action: Action, card: CardKind | undef
   if (card === 'REVIEW') return previous && { card, commitId: previous.id, injectBug: false };
   const area = action.card === 'REVIEW' ? game.commits.find((commit) => commit.id === action.commitId)?.area : action.area;
   if (area === undefined) return undefined;
-  // カードを変えられてテストになったときは、元の決まりどおり実装・修正の後に行う
-  if (card === 'TEST') return { card, area, injectBug: false, timing: 'AFTER' };
+  if (card === 'TEST') return { card, area, injectBug: false };
   return { card, area, injectBug: isImplementation(card) && action.injectBug };
 }
 
@@ -146,6 +144,5 @@ function recordAbility(game: ManagedSprint, actor: Player, target: Player, detai
 function describe(action: Action | null | undefined): string {
   if (!action) return 'なし';
   const target = action.card === 'REVIEW' ? `コミット #${action.commitId}` : AREA_NAMES[action.area];
-  const timing = action.card === 'TEST' ? `、${TIMING_NAMES[action.timing]}` : '';
-  return `${CARD_NAMES[action.card]}（${target}${timing}）`;
+  return `${CARD_NAMES[action.card]}（${target}）`;
 }

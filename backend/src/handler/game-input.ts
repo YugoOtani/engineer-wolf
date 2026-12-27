@@ -3,16 +3,15 @@ import type { Context } from 'hono';
 
 import type { ErrorResponse } from '../../../shared/api.ts';
 import { AREAS, type RequiredWork } from '../game/areas.ts';
-import { CARD_KINDS, TEST_TIMINGS, type Action } from '../game/cards.ts';
+import { CARD_KINDS, type Action } from '../game/cards.ts';
 import { ROLES, type RoleCounts } from '../game/roles.ts';
 import type { GameSettings } from '../game/settings.ts';
-import { CRACK_OPERATIONS, type Command, type CrackOperation } from '../game/sprint.ts';
+import type { Command, CrackOperation } from '../game/sprint.ts';
 
 export function validateAction(value: unknown, c: Context) {
   if (!isRecord(value) || !isOneOf(value.card, CARD_KINDS)) return invalid(c, '出すカードを選んでください');
   if (typeof value.injectBug !== 'boolean') return invalid(c, 'バグを入れるかどうかを選んでください');
   if (value.turn !== undefined && !isId(value.turn)) return invalid(c, '画面を更新してください');
-  if (value.card === 'TEST' && !isOneOf(value.timing, TEST_TIMINGS)) return invalid(c, 'テストのタイミングを選んでください');
   const action = readAction(value, value.card, value.injectBug);
   if (!action) return invalid(c, value.card === 'REVIEW' ? '調査するコミットを選んでください' : '作業する開発領域を選んでください');
   return { ...action, turn: value.turn };
@@ -21,7 +20,6 @@ export function validateAction(value: unknown, c: Context) {
 function readAction(value: Record<string, unknown>, card: Action['card'], injectBug: boolean): Action | undefined {
   if (card === 'REVIEW') return isId(value.commitId) ? { card, commitId: value.commitId, injectBug } : undefined;
   if (!isOneOf(value.area, AREAS)) return undefined;
-  if (card === 'TEST') return isOneOf(value.timing, TEST_TIMINGS) ? { card, area: value.area, injectBug, timing: value.timing } : undefined;
   return { card, area: value.area, injectBug };
 }
 
@@ -35,7 +33,6 @@ export function validateCommand(value: unknown, c: Context) {
 function readCommand(value: Record<string, unknown>): Command | undefined {
   switch (value.kind) {
     case 'VOTE':
-    case 'APPROVE':
       return typeof value.target === 'string' && value.target ? { kind: value.kind, target: value.target } : undefined;
     case 'READY':
     case 'UNREADY':
@@ -56,9 +53,8 @@ function readCommand(value: Record<string, unknown>): Command | undefined {
 
 function readChat(value: Record<string, unknown>): Command | undefined {
   const { message, to } = value;
-  if (typeof message !== 'string') return undefined;
-  if (to === undefined) return { kind: 'CHAT', message };
-  return typeof to === 'string' && to ? { kind: 'CHAT', message, to } : undefined;
+  if (typeof message !== 'string' || to !== undefined) return undefined;
+  return { kind: 'CHAT', message };
 }
 
 /** 開始前の設定。数の範囲は game/settings.ts で確かめる */
@@ -99,11 +95,11 @@ function readManagement(value: Record<string, unknown>): Command | undefined {
 }
 
 function readCrack(value: unknown): CrackOperation | undefined {
-  if (!isRecord(value) || !isOneOf(value.kind, CRACK_OPERATIONS)) return undefined;
-  if (value.kind === 'CHANGE_CARD') return isSlot(value.slot) ? { kind: value.kind, slot: value.slot } : undefined;
-  if (value.kind === 'CHANGE_AREA') return isOneOf(value.area, AREAS) ? { kind: value.kind, area: value.area } : undefined;
-  if (value.kind === 'CHANGE_COMMIT') return isId(value.commitId) ? { kind: value.kind, commitId: value.commitId } : undefined;
-  return { kind: value.kind };
+  if (!isRecord(value) || value.kind !== 'CHANGE_CARD' || !isSlot(value.slot)) return undefined;
+  const action = value.action;
+  if (!isRecord(action) || !isOneOf(action.card, CARD_KINDS) || typeof action.injectBug !== 'boolean') return undefined;
+  const parsed = readAction(action, action.card, action.injectBug);
+  return parsed && { kind: value.kind, slot: value.slot, action: parsed };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

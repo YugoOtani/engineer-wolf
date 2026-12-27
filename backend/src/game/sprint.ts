@@ -1,5 +1,6 @@
 // 選挙、フェーズの目安時間と、スプリント中の操作。
 import type { Area } from './areas.ts';
+import type { Action } from './cards.ts';
 
 export const PHASE_GUIDE_MS = {
   ELECTION: 30_000, PLANNING: 60_000, MANAGEMENT: 30_000,
@@ -17,11 +18,11 @@ export interface VoteResult { runoff: boolean; counts: VoteCount[]; pmId: string
 export type SprintPhase = keyof typeof PHASE_GUIDE_MS;
 export type Phase = 'LOBBY' | SprintPhase | 'FINISHED';
 export type MergeChange = 'REVOKE' | 'RESTORE';
-export const CRACK_OPERATIONS = ['VIEW_HAND', 'CHANGE_CARD', 'CHANGE_AREA', 'CHANGE_COMMIT', 'INJECT', 'INTERRUPT'] as const;
+export const CRACK_OPERATIONS = ['CHANGE_CARD', 'CHANGE_AREA', 'CHANGE_COMMIT', 'INJECT', 'INTERRUPT'] as const;
 export type CrackKind = (typeof CRACK_OPERATIONS)[number];
 
 export type CrackOperation =
-  | { kind: 'CHANGE_CARD'; slot: number }
+  | { kind: 'CHANGE_CARD'; slot: number; action?: Action }
   | { kind: 'CHANGE_AREA'; area: Area }
   | { kind: 'CHANGE_COMMIT'; commitId: number }
   | { kind: Exclude<CrackKind, 'CHANGE_CARD' | 'CHANGE_AREA' | 'CHANGE_COMMIT'> };
@@ -31,11 +32,10 @@ export type Command =
   | { kind: 'READY' }
   | { kind: 'UNREADY' }
   | { kind: 'MANAGE'; target?: string; merge?: { target: string; change: MergeChange } }
-  | { kind: 'APPROVE'; target: string }
   | { kind: 'CRACK'; operation: CrackOperation }
   | { kind: 'EXCHANGE'; slot: number }
   | { kind: 'PASS' }
-  | { kind: 'CHAT'; message: string; to?: string };
+  | { kind: 'CHAT'; message: string };
 
 /** 候補者ごとの得票数。候補者の順に並べる */
 export function voteCounts(candidates: readonly string[], votes: readonly { target: string }[]): VoteCount[] {

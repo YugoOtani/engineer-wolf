@@ -73,10 +73,25 @@ export class GameService {
     const game = this.#store.get(gameId);
     if (game === undefined) return err(GAME_NOT_FOUND);
 
+    const existing = game.players.find((player) => player.name === name);
+    if (existing) return this.#resumePlayer(game, existing);
+
     const result = game.join(this.#newPlayer(name));
     if (!result.ok) return err({ kind: 'REJECTED', message: result.error });
     const saved = this.#commit(game);
     return saved.ok ? result : saved;
+  }
+
+  #resumePlayer(game: Game, player: Player): ServiceResult<Credentials> {
+    if (this.#presence.members(game.id).has(player.id)) {
+      return err({ kind: 'REJECTED', message: 'この名前のプレイヤーは接続中です。元の画面を閉じ、オフラインになってからお試しください' });
+    }
+    player.token = this.#ids.token();
+    const saved = this.#commit(game);
+    if (!saved.ok) return saved;
+    this.#presence.refreshPoll(game.id, player.id, Date.now() + POLLING_PRESENCE_MS);
+    this.#changes.publish(game.id);
+    return ok({ gameId: game.id, playerId: player.id, token: player.token });
   }
 
   /** スプリント数・必要工数・役職の人数を決める（開始前、ホストだけ） */

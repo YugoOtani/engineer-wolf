@@ -10,6 +10,14 @@ function area(done: number, required = 5): AreaState {
 
 const IMPLEMENT = { card: 'IMPLEMENT', area: 'FRONTEND', injectBug: false } as const;
 
+describe('§7.2 AI実装', () => {
+  it('基本進捗は+2で、専門領域の補正があれば+3になる', () => {
+    const action = { ...IMPLEMENT, card: 'AI_IMPLEMENT' } as const;
+    assert.equal(implement(area(0), action, () => 0.99).progress, 2);
+    assert.equal(implement(area(0), action, () => 0.99, 1).progress, 3);
+  });
+});
+
 describe('§7.1 通常実装', () => {
   it('進捗を+1し、進んだ工数を返す', () => {
     const target = area(2);
@@ -33,10 +41,10 @@ describe('§7.1 通常実装', () => {
     assert.equal(clean.bugs, 0);
   });
 
-  it('必要工数を消化し終わった領域でも、バグは発生する（仮）', () => {
+  it('必要工数を消化し終わった領域では意図的なバグも混入しない', () => {
     const target = area(5);
-    assert.equal(implement(target, IMPLEMENT, () => 0).bug, true);
-    assert.equal(target.bugs, 1);
+    assert.deepEqual(implement(target, { ...IMPLEMENT, injectBug: true }, () => 0), { progress: 0, bug: false });
+    assert.equal(target.bugs, 0);
   });
 });
 

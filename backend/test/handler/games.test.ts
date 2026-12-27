@@ -127,9 +127,16 @@ describe('POST /api/games/:gameId/actions', () => {
     });
   }
 
-  async function startedGame() {
+  async function startedGame(required?: number) {
     const app = fixedApp();
     const players = await setupGame(app, 3);
+    if (required !== undefined) {
+      const settings = await app.request('/api/games/ABC234/settings', {
+        method: 'PUT', headers: { ...authHeaders(players[0]!), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sprintCount: 8, required: { FRONTEND: required, BACKEND: required, INFRA: required }, roles: null }),
+      });
+      assert.equal(settings.status, 204);
+    }
     await postStart(app, 'ABC234', authHeaders(players[0]!));
     await enterDevelopment(app, players);
     return { app, players };
@@ -153,8 +160,7 @@ describe('POST /api/games/:gameId/actions', () => {
       [{ card: 'AI', area: 'BACKEND', injectBug: false }, '出すカードを選んでください'],
       [{ card: 'IMPLEMENT', area: 'DB', injectBug: false }, '作業する開発領域を選んでください'],
       [{ card: 'IMPLEMENT', area: 'BACKEND' }, 'バグを入れるかどうかを選んでください'],
-      [{ card: 'TEST', area: 'BACKEND', injectBug: false }, 'テストのタイミングを選んでください'],
-      [{ card: 'TEST', area: 'BACKEND', injectBug: false, timing: 'LATER' }, 'テストのタイミングを選んでください'],
+      [{ card: 'TEST', injectBug: false }, '作業する開発領域を選んでください'],
     ] as const;
     for (const [body, error] of cases) {
       const res = await postAction(app, me, body);
@@ -173,7 +179,7 @@ describe('POST /api/games/:gameId/actions', () => {
   });
 
   it('全員が最終スプリントまで出して振り返りを終えると、ゲームが終わり、共有データにリリース判定の結果が載る', async () => {
-    const { app, players } = await startedGame();
+    const { app, players } = await startedGame(24);
     for (let sprint = 1; sprint <= 8; sprint++) {
       if (sprint > 1) await enterDevelopment(app, players);
       for (const me of players) {
@@ -331,6 +337,7 @@ describe('GET /api/games/:gameId/shared', () => {
         customRoles: false,
       },
       management: null,
+      resolution: null,
       election: null,
       voteResult: null,
       mergeHistory: [],
@@ -385,7 +392,6 @@ describe('GET /api/games/:gameId/private', () => {
       role: null,
       specialty: null,
       notices: [],
-      directMessages: [],
       hand: [],
       drawn: [],
       submission: null,
@@ -396,7 +402,6 @@ describe('GET /api/games/:gameId/private', () => {
       exchanged: false,
       managementTarget: null,
       crack: null,
-      approved: [],
     });
   });
 

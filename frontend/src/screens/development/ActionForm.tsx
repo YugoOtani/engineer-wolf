@@ -1,4 +1,4 @@
-// カードを出すための質問（§9 Phase 4）。アクション → 出し先 →（テストだけ）タイミング →（産業スパイだけ）仕込み → 提出 の順に1つずつ聞く。
+// カードを出すための質問（§9 Phase 4）。アクション → 出し先 →（産業スパイだけ）仕込み → 提出 の順に1つずつ聞く。
 // アクションでは、カードのほかに手札の交換とパスも選べる。パスを選んだら、出し先を聞かずに提出へ進む。
 // 答えると次の質問へ進み、上の見出しで前の質問に戻れる。出したら onSubmitted を呼び、状態を取り直してもらう
 
@@ -12,20 +12,20 @@ import type { Session } from '../../session.ts';
 import { isImplementation } from '../../labels.ts';
 import { AreaQuestion } from './AreaQuestion.tsx';
 import { CardQuestion } from './CardQuestion.tsx';
-import { CommitQuestion } from './CommitQuestion.tsx';
 import { EMPTY_DRAFT, type Draft } from './draft.ts';
 import { ExchangeQuestion } from './ExchangeQuestion.tsx';
 import { InjectQuestion } from './InjectQuestion.tsx';
 import { questionTabs, type Step } from './questionTabs.ts';
 import { SubmitQuestion } from './SubmitQuestion.tsx';
-import { TimingQuestion } from './TimingQuestion.tsx';
 import { useGameCommand } from '../game/useGameCommand.ts';
 
 interface Props {
   session: Session;
   hand: PrivateView['hand'];
   areas: SharedView['areas'];
-  commits: SharedView['commits'];
+  hasReviewTargets: boolean;
+  step: Step;
+  onStepChange: (step: Step) => void;
   turn: number;
   isSpy: boolean;
   /** このスプリントでまだ手札を交換していないか */
@@ -37,8 +37,7 @@ interface Props {
   onExchanged: () => void;
 }
 
-export function ActionForm({ session, hand, areas, commits, turn, isSpy, canExchange, draft, onDraftChange, onSubmitted, onExchanged }: Props) {
-  const [step, setStep] = useState<Step>('card');
+export function ActionForm({ session, hand, areas, hasReviewTargets, step, onStepChange, turn, isSpy, canExchange, draft, onDraftChange, onSubmitted, onExchanged }: Props) {
   const [exchanging, setExchanging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const passCommand = useGameCommand(session, turn, onSubmitted);
@@ -49,12 +48,12 @@ export function ActionForm({ session, hand, areas, commits, turn, isSpy, canExch
     const updated = { ...(next.card === undefined ? draft : EMPTY_DRAFT), ...next };
     onDraftChange(updated);
     const nextTabs = questionTabs(updated, isSpy);
-    setStep(nextTabs[nextTabs.findIndex((t) => t.key === step) + 1]?.key ?? 'submit');
+    onStepChange(nextTabs[nextTabs.findIndex((t) => t.key === step) + 1]?.key ?? 'submit');
   }
 
   function restart() {
     onDraftChange(EMPTY_DRAFT);
-    setStep('card');
+    onStepChange('card');
   }
 
   async function submit() {
@@ -80,7 +79,7 @@ export function ActionForm({ session, hand, areas, commits, turn, isSpy, canExch
   }
 
   return (
-    <Dock label="カードを出す" header={<QuestionTabs tabs={tabs} current={step} onSelect={setStep} />}>
+    <Dock label="カードを出す" header={<QuestionTabs tabs={tabs} current={step} onSelect={onStepChange} />}>
       {step === 'card' && (exchanging
         ? <ExchangeQuestion session={session} turn={turn} hand={hand} onExchanged={onExchanged} onCancel={() => setExchanging(false)} />
         : <CardQuestion hand={hand} selected={draft.slot} passSelected={draft.pass} canExchange={canExchange}
@@ -88,9 +87,8 @@ export function ActionForm({ session, hand, areas, commits, turn, isSpy, canExch
           onExchange={() => setExchanging(true)}
           onPass={() => answer({ card: null, pass: true })} />)}
       {step === 'area' && (draft.card === 'REVIEW'
-        ? <CommitQuestion commits={commits} selected={draft.commitId} onSelect={(commitId) => answer({ commitId })} />
-        : <AreaQuestion areas={areas} selected={draft.area} onSelect={(area) => answer({ area })} />)}
-      {step === 'timing' && <TimingQuestion selected={draft.timing} onSelect={(timing) => answer({ timing })} />}
+        ? <p>{hasReviewTargets ? 'ブランチの履歴からレビューするコミットを選んでください。' : 'まだレビューできる実装コミットがありません。'}</p>
+        : <AreaQuestion areas={areas} selected={draft.area} implementing={isImplementation(draft.card)} onSelect={(area) => answer({ area })} />)}
       {step === 'inject' && <InjectQuestion selected={draft.injectBug} onSelect={(injectBug) => answer({ injectBug })} />}
       {step === 'submit' && <SubmitQuestion draft={draft} isSpy={isSpy} onSubmit={submit} onRestart={restart} />}
       <ErrorMessage message={error ?? passCommand.error} />
@@ -99,9 +97,9 @@ export function ActionForm({ session, hand, areas, commits, turn, isSpy, canExch
 }
 
 /** 下書きから、出すカードの本文を作る。答えていない質問があれば null */
-function actionJson({ card, area, commitId, timing, injectBug }: Draft, turn: number) {
+function actionJson({ card, area, commitId, injectBug }: Draft, turn: number) {
   if (card === 'REVIEW') return commitId === null ? null : { card, commitId, injectBug: false, turn };
   if (card === null || area === null) return null;
-  if (card === 'TEST') return timing === null ? null : { card, area, timing, injectBug: false, turn };
+  if (card === 'TEST') return { card, area, injectBug: false, turn };
   return { card, area, injectBug: isImplementation(card) && (injectBug ?? false), turn };
 }

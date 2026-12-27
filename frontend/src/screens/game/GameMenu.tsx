@@ -15,8 +15,16 @@ export function GameMenu({ shared, onClose, onLeave }: Props) {
   return (
     <div className="private-sheet" role="dialog" aria-modal="true" aria-label="メニュー">
       <div className="private-sheet-inner">
-        <SheetHeader title="メニュー" onClose={onClose} focusClose />
+        <SheetHeader title="メニュー" detail={`ゲームID ${shared.gameId}`} onClose={onClose} focusClose />
         <RoleList settings={shared.settings} />
+        <section aria-labelledby="menu-players">
+          <h2 id="menu-players">ユーザー一覧</h2>
+          <ul className="ready-members">
+            {shared.players.map((player) => (
+              <li key={player.id}>{player.name} {!player.connected && <span className="player-tag-offline">オフライン</span>}</li>
+            ))}
+          </ul>
+        </section>
         <div className="private-sheet-actions">
           <LeaveButton onLeave={onLeave} />
         </div>

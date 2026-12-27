@@ -7,7 +7,6 @@ type RoleSlot = SharedView['settings']['roles'][number]['role'];
 type Team = NonNullable<SharedView['result']>['winner'];
 type Area = SharedView['areas'][number]['area'];
 type CardKind = PrivateView['hand'][number];
-export type TestTiming = Extract<NonNullable<PrivateView['submission']>, { card: 'TEST' }>['timing'];
 
 export const ROLE_LABELS = {
   ENGINEER: 'エンジニア',
@@ -106,28 +105,16 @@ export function handOrder(hand: readonly CardKind[]): number[] {
 /** カードの効果（§7）。カードを選ぶときに出す */
 export const CARD_DESCRIPTIONS = {
   IMPLEMENT: '進捗 +1・バグ率 1/6',
-  AI_IMPLEMENT: '進捗 +3・バグ率 2/3',
+  AI_IMPLEMENT: '進捗 +2・バグ率 2/3',
   TEST: '残存バグ数を調べて公開',
   FIX: '残存バグを最大1件修正',
   REVIEW: '過去の実装でバグが入ったか公開',
 } as const satisfies Record<CardKind, string>;
 
-/** テストを行うタイミング（ほかの人の実装・修正の前か後か）。選ぶときと、選んだものを見せるときに使う */
-export const TIMING_LABELS = {
-  BEFORE: 'ほかの人のコミットの前',
-  AFTER: 'ほかの人のコミットの後',
-} as const satisfies Record<TestTiming, string>;
-
-/** タイミングを選ぶときに添える、何を調べることになるかの説明 */
-export const TIMING_DESCRIPTIONS = {
-  BEFORE: '前のスプリントまでに残ったバグを数える',
-  AFTER: 'このスプリントの実装・修正のあとのバグを数える',
-} as const satisfies Record<TestTiming, string>;
-
 /** カードで増える進捗の見込み（§7.3 基本進捗）。出し先を選ぶときに、出したあとの進捗を薄く重ねるのに使う */
 export const CARD_PROGRESS = {
   IMPLEMENT: 1,
-  AI_IMPLEMENT: 3,
+  AI_IMPLEMENT: 2,
   TEST: 0,
   FIX: 0,
   REVIEW: 0,

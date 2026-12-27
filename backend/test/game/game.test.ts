@@ -315,10 +315,10 @@ describe('§9 Phase 5 CI/CD', () => {
     assert.equal(game.sprint, 1);
   });
 
-  it('全員が出したら、実行される行動ごとに進捗が進み、参加した順にコミットが残る', () => {
+  it('全員が出したら、実行される行動ごとに進捗が進み、提出順にコミットが残る', () => {
     const { game, setRandom } = controlledGame();
     setRandom(0.39);
-    // 出す順を参加した順と変えても、コミットは参加した順になる
+    // 参加順とは異なる順番で提出する
     for (const [id, area] of [
       ['player-3', 'INFRA'],
       ['player-1', 'FRONTEND'],
@@ -339,9 +339,9 @@ describe('§9 Phase 5 CI/CD', () => {
     assert.deepEqual(
       game.commits.map((c) => [c.id, c.sprint, c.playerId, c.area, c.progress, c.bug]),
       [
-        [1, 1, 'player-1', 'FRONTEND', 1, false],
-        [2, 1, 'player-2', 'FRONTEND', 1, false],
-        [3, 1, 'player-3', 'INFRA', 1, false],
+        [1, 1, 'player-3', 'INFRA', 1, false],
+        [2, 1, 'player-1', 'FRONTEND', 1, false],
+        [3, 1, 'player-2', 'FRONTEND', 1, false],
       ],
     );
   });
@@ -524,6 +524,7 @@ describe('§12 リリース判定', () => {
   function beforeLastSprint() {
     const controlled = controlledGame();
     controlled.setRandom(0.39);
+    for (const area of controlled.game.areas) area.required = SPRINT_COUNT;
     for (let i = 1; i < SPRINT_COUNT; i++) playSprint(controlled.game, ['FRONTEND', 'BACKEND', 'INFRA']);
     assert.equal(controlled.game.sprint, SPRINT_COUNT);
     enterDevelopment(controlled.game);
@@ -560,6 +561,7 @@ describe('§12 リリース判定', () => {
   it('必要工数を消化できていなければ産業スパイ陣営の勝ち', () => {
     const { game, setRandom } = controlledGame();
     setRandom(0.39);
+    game.areas[0]!.required = SPRINT_COUNT * game.players.length;
     for (let i = 1; i <= SPRINT_COUNT; i++) playSprint(game, ['FRONTEND', 'FRONTEND', 'FRONTEND']);
     assert.equal(game.phase, 'FINISHED');
     assert.equal(game.winner, 'SPIES');

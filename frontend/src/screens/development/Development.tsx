@@ -14,6 +14,7 @@ import { ActionForm } from './ActionForm.tsx';
 import { EMPTY_DRAFT, type Draft } from './draft.ts';
 import { MySubmission } from './MySubmission.tsx';
 import { previewRows } from './previewRows.ts';
+import type { Step } from './questionTabs.ts';
 
 interface Props {
   session: Session;
@@ -27,8 +28,16 @@ interface Props {
 export function Development({ session, shared, me, onChanged, onLeave }: Props) {
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [formVersion, setFormVersion] = useState(0);
-  const reviewable = shared.commits.filter((commit) => isImplementation(commit.card) && commit.result?.kind !== 'NOT_MERGED').reverse();
+  const [step, setStep] = useState<Step>('card');
+  const reviewable = shared.commits.filter((commit) => commit.sprint < shared.sprint
+    && isImplementation(commit.card) && commit.result?.kind !== 'NOT_MERGED');
+  const pickingCommit = step === 'area' && draft.card === 'REVIEW' && me.submission === null && !me.passed;
   const selection = me.submission ? { ...EMPTY_DRAFT, ...me.submission } : draft;
+
+  function selectReviewCommit(commitId: number) {
+    setDraft({ ...draft, commitId });
+    setStep('submit');
+  }
 
   return (
     <GameScreen
@@ -39,7 +48,8 @@ export function Development({ session, shared, me, onChanged, onLeave }: Props) 
       onLeave={onLeave}
     >
       <Branches rows={previewRows(shared.areas, selection, me)}
-        history={{ commits: shared.commits, players: shared.players, myId: session.playerId }} />
+        commitPicker={pickingCommit ? { ids: new Set(reviewable.map(({ id }) => id)), onSelect: selectReviewCommit } : undefined}
+        history={{ commits: shared.commits, players: shared.players, myId: session.playerId, progress: shared.progress }} />
       <div className="screen-spacer" />
       {me.passed ? <Panel title="パスしました"><p>全員の提出を待っています。</p></Panel> : me.submission === null ? (
         <ActionForm
@@ -47,14 +57,16 @@ export function Development({ session, shared, me, onChanged, onLeave }: Props) 
           session={session}
           hand={me.hand}
           areas={shared.areas}
-          commits={reviewable}
+          hasReviewTargets={reviewable.length > 0}
+          step={step}
+          onStepChange={setStep}
           turn={shared.turn}
           isSpy={me.role === 'SPY'}
           canExchange={!me.exchanged}
           draft={draft}
           onDraftChange={setDraft}
           onSubmitted={onChanged}
-          onExchanged={() => { setDraft(EMPTY_DRAFT); setFormVersion((version) => version + 1); onChanged(); }}
+          onExchanged={() => { setDraft(EMPTY_DRAFT); setStep('card'); setFormVersion((version) => version + 1); onChanged(); }}
         />
       ) : (
         <MySubmission submission={me.submission} players={shared.players} />

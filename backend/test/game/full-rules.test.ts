@@ -33,6 +33,32 @@ function allCommand(game: Game, make: (player: Player) => Command): void {
 }
 
 describe('§7 カード抽選と §9 CI/CD', () => {
+  it('必要工数を消化した領域に後続の実装は反映されず、テストは実行できる', () => {
+    const { game, players } = setup(3);
+    enterDevelopment(game);
+    const spy = byRole(players, 'SPY');
+    const [author, tester] = players.filter((player) => player !== spy);
+    const target = game.areas.find(({ area }) => area === 'FRONTEND')!;
+    target.done = target.required;
+    spy.hand = ['AI_IMPLEMENT'];
+    const sabotage = { card: 'AI_IMPLEMENT', area: 'FRONTEND', injectBug: true } as const;
+    assert.equal(game.submit(spy.id, sabotage).ok, false);
+    target.done -= 1;
+
+    author.hand = ['IMPLEMENT'];
+    tester.hand = ['TEST'];
+    assert.ok(game.submit(author.id, implement).ok);
+    assert.ok(game.submit(spy.id, sabotage).ok);
+    assert.ok(game.submit(tester.id, { card: 'TEST', area: 'FRONTEND', injectBug: false }).ok);
+    enterRetro(game);
+
+    assert.equal(target.done, target.required);
+    assert.equal(target.bugs, 0);
+    assert.deepEqual(game.commits.find(({ playerId }) => playerId === spy.id)?.result,
+      { kind: 'NOT_MERGED', reason: 'AREA_COMPLETE' });
+    assert.equal(game.commits.at(-1)?.result?.kind, 'TEST');
+  });
+
   it('共通の出現率の境界を使って5種類を配る', () => {
     const rolls = [0, 0.399, 0.4, 0.599, 0.6, 0.749, 0.75, 0.899, 0.9, 0.999];
     assert.deepEqual(drawCards(rolls.length, () => rolls.shift()!), [
@@ -40,7 +66,7 @@ describe('§7 カード抽選と §9 CI/CD', () => {
     ]);
   });
 
-  it('実装→修正→（後に行う）テスト→レビューの順で処理し、レビューは意図を伏せる', () => {
+  it('提出順に処理し、テストはコミット時点の状態を記録してレビューは意図を伏せる', () => {
     const rolls = setup(6);
     const { game, players } = rolls;
     enterDevelopment(game);
@@ -55,7 +81,7 @@ describe('§7 カード抽選と §9 CI/CD', () => {
     repairer.hand = ['FIX'];
     reviewer.hand = ['REVIEW'];
 
-    assert.ok(game.submit(qa.id, { card: 'TEST', area: 'FRONTEND', injectBug: false, timing: 'AFTER' }).ok);
+    assert.ok(game.submit(qa.id, { card: 'TEST', area: 'FRONTEND', injectBug: false }).ok);
     assert.ok(game.submit(reviewer.id, { card: 'REVIEW', commitId: 1, injectBug: false }).ok);
     assert.ok(game.submit(repairer.id, { card: 'FIX', area: 'FRONTEND', injectBug: false }).ok);
     assert.ok(game.submit(author.id, { card: 'AI_IMPLEMENT', area: 'FRONTEND', injectBug: false }).ok);
@@ -63,16 +89,16 @@ describe('§7 カード抽選と §9 CI/CD', () => {
     enterRetro(game);
 
     const view = sharedView(game, noConnections);
-    assert.deepEqual(view.commits.slice(1).map((commit) => commit.card), ['AI_IMPLEMENT', 'FIX', 'TEST', 'REVIEW']);
-    assert.deepEqual(view.commits[2].result, { kind: 'FIX', fixed: true });
-    assert.deepEqual(view.commits[3].result, {
+    assert.deepEqual(view.commits.slice(1).map((commit) => commit.card), ['TEST', 'REVIEW', 'FIX', 'IMPLEMENT']);
+    assert.deepEqual(view.commits[3].result, { kind: 'FIX', fixed: false });
+    assert.deepEqual(view.commits[1].result, {
       kind: 'TEST', counts: game.areas.map(({ area }) => ({ area, bugs: 0 })),
     });
-    assert.deepEqual(view.commits[4].result, { kind: 'REVIEW', commitId: 1, bug: true });
+    assert.deepEqual(view.commits[2].result, { kind: 'REVIEW', commitId: 1, bug: true });
     assert.equal('intentional' in view.commits[0], false);
   });
 
-  it('前に行うテストは、ほかの人の実装・修正より先に処理し、その時点の残存バグ数を出す', () => {
+  it('テストをコミット順で処理し、後続の修正前の残存バグ数を記録する', () => {
     const { game, players } = setup(6);
     enterDevelopment(game);
     const qa = byRole(players, 'QA');
@@ -81,8 +107,8 @@ describe('§7 カード抽選と §9 CI/CD', () => {
     qa.hand = ['TEST'];
     repairer.hand = ['FIX'];
 
+    assert.ok(game.submit(qa.id, { card: 'TEST', area: 'FRONTEND', injectBug: false }).ok);
     assert.ok(game.submit(repairer.id, { card: 'FIX', area: 'FRONTEND', injectBug: false }).ok);
-    assert.ok(game.submit(qa.id, { card: 'TEST', area: 'FRONTEND', injectBug: false, timing: 'BEFORE' }).ok);
     for (const player of players.filter((p) => !p.submission)) assert.ok(game.command(player, { kind: 'PASS' }).ok);
     enterRetro(game);
 
@@ -92,6 +118,7 @@ describe('§7 カード抽選と §9 CI/CD', () => {
       kind: 'TEST', counts: game.areas.map(({ area }) => ({ area, bugs: area === 'FRONTEND' ? 2 : 0 })),
     });
     assert.deepEqual(view.commits[1].result, { kind: 'FIX', fixed: true });
+    assert.equal(game.areas.find(({ area }) => area === 'FRONTEND')?.bugs, 1);
   });
 
   it('パスしても手札は消費せず、交換した札以外は持ち越す', () => {
@@ -146,7 +173,7 @@ describe('§6 選挙・マージ権限', () => {
     assert.equal(result?.pmId, 'p0');
   });
 
-  it('剥奪が公開され、承認のない実装は反映されず、次のスプリントでも権限が維持される', () => {
+  it('剥奪が公開され、マージ権限のない実装は反映されず、次のスプリントでも権限が維持される', () => {
     const { game, players } = setup(3);
     const [pm, restricted] = players;
     allCommand(game, () => ({ kind: 'VOTE', target: pm.id }));
@@ -166,9 +193,8 @@ describe('§6 選挙・マージ権限', () => {
     assert.equal(restricted.canMerge, false);
     assert.ok(game.submit(restricted.id, implement).ok);
     for (const player of players.filter((p) => p !== restricted)) assert.ok(game.command(player, { kind: 'PASS' }).ok);
-    assert.ok(game.command(pm, { kind: 'APPROVE', target: restricted.id }).ok);
     enterRetro(game);
-    assert.equal(game.commits[1].progress, 1);
+    assert.deepEqual(game.commits[1].result, { kind: 'NOT_MERGED' });
   });
 });
 
@@ -225,17 +251,24 @@ describe('§5 特殊能力と §10 情報の公開範囲', () => {
     assert.doesNotMatch(JSON.stringify(sharedView(game, noConnections)), /被害|防ぎました|managementTarget|interrupt/i);
   });
 
-  it('カード変更時は別の手札を消費し、元の行動は監視対象の本人と情シスの個人データに残る', () => {
+  it('クラッカーだけが対象の手札を確認し、カードと作業領域を選び直せる', () => {
     const { game, players, cracker, monitor, victim } = managedGame(false);
     victim.hand = ['IMPLEMENT', 'AI_IMPLEMENT', 'FIX'];
     assert.ok(game.submit(victim.id, implement).ok);
     for (const player of players.filter((p) => p !== victim)) assert.ok(game.command(player, { kind: 'PASS' }).ok);
-    assert.ok(game.command(cracker, { kind: 'CRACK', operation: { kind: 'CHANGE_CARD', slot: 1 } }).ok);
+    assert.deepEqual(privateView(game, cracker).crackTarget?.hand, ['IMPLEMENT', 'AI_IMPLEMENT', 'FIX']);
+    assert.equal(privateView(game, monitor).crackTarget, undefined);
+    assert.equal('crackTarget' in sharedView(game, noConnections), false);
+    assert.ok(game.command(cracker, { kind: 'CRACK', operation: {
+      kind: 'CHANGE_CARD', slot: 1, action: { card: 'AI_IMPLEMENT', area: 'BACKEND', injectBug: false },
+    } }).ok);
     enterRetro(game);
 
     assert.deepEqual(victim.hand, ['IMPLEMENT', 'FIX']);
     assert.equal(privateView(game, victim).submission?.card, 'IMPLEMENT');
-    assert.equal(sharedView(game, noConnections).commits[0].card, 'AI_IMPLEMENT');
+    assert.equal(game.commits[0].card, 'AI_IMPLEMENT');
+    assert.equal(game.commits[0].area, 'BACKEND');
+    assert.equal(sharedView(game, noConnections).commits[0].card, 'IMPLEMENT');
     assert.match(noticeText(privateView(game, monitor).notices[0]), /選択：通常実装.*実行：AI実装.*被害：あり/);
     assert.equal(privateView(game, cracker).submission, null);
   });
@@ -244,9 +277,12 @@ describe('§5 特殊能力と §10 情報の公開範囲', () => {
     const { game, players, cracker, victim } = managedGame(false);
     assert.ok(game.submit(victim.id, implement).ok);
     for (const player of players.filter((p) => p !== victim)) assert.ok(game.command(player, { kind: 'PASS' }).ok);
-    assert.ok(game.command(cracker, { kind: 'CRACK', operation: { kind: 'INJECT' } }).ok);
+    assert.ok(game.command(cracker, { kind: 'CRACK', operation: {
+      kind: 'CHANGE_CARD', slot: 0, action: { ...implement, injectBug: true },
+    } }).ok);
     enterRetro(game);
     assert.equal(game.commits[0].intentional, true);
+    assert.equal(game.commits[0].crackerId, cracker.id);
     assert.deepEqual(privateView(game, victim).injectedCommitIds, []);
     assert.doesNotMatch(JSON.stringify(sharedView(game, noConnections)), /crackerId|intentional/);
   });

@@ -1,16 +1,15 @@
-// 見るスプリントを選ぶボタン（S1〜いまのスプリント）
+import type { SharedView } from '../../api.ts';
 
 interface Props {
-  /** いまのスプリント。1 からここまでを並べる */
-  count: number;
+  progress: SharedView['progress'];
   current: number;
   onSelect: (sprint: number) => void;
 }
 
-export function SprintTabs({ count, current, onSelect }: Props) {
+export function SprintTabs({ progress, current, onSelect }: Props) {
   return (
     <nav className="sprint-tabs" aria-label="スプリント">
-      {Array.from({ length: count }, (_, i) => i + 1).map((sprint) => (
+      {progress.map(({ sprint }) => (
         <button
           key={sprint}
           type="button"
