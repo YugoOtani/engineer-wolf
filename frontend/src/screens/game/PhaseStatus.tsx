@@ -10,7 +10,7 @@ const PHASE_DESCRIPTIONS = {
   PLANNING: '状況を確かめて、作業の分担を話し合います',
   MANAGEMENT: 'PMと特殊役職が能力を使います',
   DEVELOPMENT: '手札から1枚選び、作業する場所を決めます',
-  RESOLUTION: 'マージの承認とクラッキングを確定します',
+  RESOLUTION: 'クラッキングとCI/CDの準備を確定します',
   RETRO: '開発の結果を確かめて、話し合います',
   FINISHED: 'リリース判定の結果です',
 } as const satisfies Record<SharedView['phase'], string>;

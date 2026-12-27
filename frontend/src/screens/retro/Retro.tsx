@@ -24,7 +24,6 @@ interface Props {
 export function Retro({ session, shared, me, onChanged, onLeave }: Props) {
   const [viewSprint, setViewSprint] = useState(shared.sprint);
   const ready = shared.players.find((p) => p.id === session.playerId)?.ready ?? false;
-  const readyCount = shared.players.filter((p) => p.ready).length;
 
   return (
     <GameScreen
@@ -32,16 +31,11 @@ export function Retro({ session, shared, me, onChanged, onLeave }: Props) {
       me={me}
       session={session}
       phaseLabel="振り返り"
-      status={
-        <>
-          準備 <b>{readyCount}/{shared.players.length}</b>
-        </>
-      }
       onLeave={onLeave}
     >
       <Branches
         rows={sprintRows(shared.areas, shared.progress, viewSprint)}
-        aside={<SprintTabs count={shared.sprint} current={viewSprint} onSelect={setViewSprint} />}
+        aside={<SprintTabs progress={shared.progress} current={viewSprint} onSelect={setViewSprint} />}
         history={{ commits: shared.commits, sprint: viewSprint, players: shared.players, myId: session.playerId }}
       />
       <div className="screen-spacer" />

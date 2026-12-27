@@ -2,13 +2,14 @@
 
 interface Props {
   title?: string;
+  detail?: string;
   onClose: () => void;
   onBack?: () => void;
   /** 開いたらすぐ閉じられるように、× にフォーカスを移す */
   focusClose?: boolean;
 }
 
-export function SheetHeader({ title, onClose, onBack, focusClose = false }: Props) {
+export function SheetHeader({ title, detail, onClose, onBack, focusClose = false }: Props) {
   return (
     <header className="sheet-header">
       {onBack !== undefined && (
@@ -17,6 +18,7 @@ export function SheetHeader({ title, onClose, onBack, focusClose = false }: Prop
         </button>
       )}
       {title !== undefined && <h1 className="sheet-title">{title}</h1>}
+      {detail && <span className="sheet-header-detail">{detail}</span>}
       <button type="button" className="sheet-header-button sheet-close" aria-label="閉じる" onClick={onClose}
         autoFocus={focusClose}>
         <Icon path="M6 6l12 12M18 6L6 18" />

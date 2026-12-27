@@ -33,6 +33,7 @@ export interface BranchHistory {
   commits: SharedView['commits'];
   /** このスプリントのコミットだけを出す。省くと全スプリントを、スプリントの見出しを挟んで出す */
   sprint?: number;
+  progress?: SharedView['progress'];
   players: SharedView['players'];
   myId: string;
 }
@@ -41,9 +42,15 @@ interface Props {
   rows: readonly BranchRow[];
   aside?: ReactNode;
   history?: BranchHistory;
+  commitPicker?: CommitPicker | undefined;
 }
 
-export function Branches({ rows, aside, history }: Props) {
+export interface CommitPicker {
+  ids: ReadonlySet<number>;
+  onSelect: (id: number) => void;
+}
+
+export function Branches({ rows, aside, history, commitPicker }: Props) {
   // 開いた詳細の順。最後のものを出し、‹ で1つ前に戻る
   const [opened, setOpened] = useState<number[]>([]);
   const names = new Map(history?.players.map((p) => [p.id, p.id === history.myId ? 'あなた' : p.name]));
@@ -57,7 +64,9 @@ export function Branches({ rows, aside, history }: Props) {
         <Branch key={row.area} row={row}>
           {history && (
             <BranchCommits area={row.area} commits={shown.filter((c) => isOnBranch(c, row.area))} names={names}
-              showSprints={history.sprint === undefined} onSelect={(id) => setOpened([id])} />
+              showSprints={history.sprint === undefined}
+              sprintGains={history.progress === undefined ? undefined : sprintGains(history.progress, row.area)}
+              commitPicker={commitPicker} onSelect={(id) => setOpened([id])} />
           )}
         </Branch>
       ))}
@@ -69,6 +78,14 @@ export function Branches({ rows, aside, history }: Props) {
       )}
     </Panel>
   );
+}
+
+function sprintGains(progress: SharedView['progress'], area: Area): ReadonlyMap<number, number> {
+  return new Map(progress.map(({ sprint, areas }, index) => {
+    const done = areas.find((entry) => entry.area === area)?.done ?? 0;
+    const previous = progress[index - 1]?.areas.find((entry) => entry.area === area)?.done ?? 0;
+    return [sprint, done - previous] as const;
+  }));
 }
 
 function Branch({ row, children }: { row: BranchRow; children?: ReactNode }) {

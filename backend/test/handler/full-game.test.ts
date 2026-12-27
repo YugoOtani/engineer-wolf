@@ -11,10 +11,37 @@ async function view<T>(app: App, me: Creds, kind: 'shared' | 'private'): Promise
   return await response.json() as T;
 }
 
+it('開始後に名前で既存プレイヤーに復帰できる', async () => {
+  const app = fixedApp();
+  const [host, guest] = await setupGame(app, 3);
+  assert.equal((await postStart(app, host.gameId, authHeaders(host))).status, 204);
+  const before = await view<PrivateView>(app, guest, 'private');
+  const path = `/api/games/${host.gameId}`;
+  const resume = (name: string) => app.request(`${path}/players`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }),
+  });
+  const resumed = await resume('P2');
+  assert.equal(resumed.status, 200);
+  const credentials = await resumed.json() as Creds;
+  assert.equal(credentials.playerId, guest.playerId);
+  assert.notEqual(credentials.token, guest.token);
+  assert.equal((await app.request(`${path}/private`, { headers: authHeaders(guest) })).status, 401);
+  const after = await view<PrivateView>(app, credentials, 'private');
+  assert.equal(after.role, before.role);
+  assert.deepEqual(after.hand, before.hand);
+  assert.equal((await resume('P2')).status, 400);
+  assert.equal((await resume('未参加')).status, 400);
+});
+
 it('17人が API から8スプリント遊べ、終了前の公開データに役職や手札を含まない', async () => {
   const app = fixedApp();
   const players = await setupGame(app, 17);
   const [host] = players;
+  const settings = await app.request(`/api/games/${host.gameId}/settings`, {
+    method: 'PUT', headers: { ...authHeaders(host), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sprintCount: SPRINT_COUNT, required: { FRONTEND: 20, BACKEND: 200, INFRA: 20 }, roles: null }),
+  });
+  assert.equal(settings.status, 204);
   assert.equal((await postStart(app, host.gameId, authHeaders(host))).status, 204);
 
   const initial = await view<SharedView>(app, host, 'shared');
@@ -29,6 +56,13 @@ it('17人が API から8スプリント遊べ、終了前の公開データに�
     if (sprint === 1) {
       const stale = await postCommand(app, host, initial.turn, { kind: 'PASS' });
       assert.equal(stale.status, 400);
+      for (const command of [{ kind: 'CHAT', message: '内緒の話', to: players[1].playerId }, { kind: 'APPROVE', target: players[1].playerId }]) {
+        const removed = await app.request(`/api/games/${host.gameId}/commands`, {
+          method: 'POST', headers: { ...authHeaders(host), 'Content-Type': 'application/json' },
+          body: JSON.stringify({ turn: current.turn, command }),
+        });
+        assert.equal(removed.status, 400);
+      }
       assert.equal((await postCommand(app, host, current.turn, { kind: 'CHAT', message: 'バックエンドを進めます' })).status, 204);
       assert.equal((await view<SharedView>(app, players[16], 'shared')).chat.at(-1)?.message, 'バックエンドを進めます');
     }

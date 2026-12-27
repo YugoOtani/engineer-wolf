@@ -1,4 +1,4 @@
-// 確定した行動を、（前に行う）テスト → 実装 → バグ修正 →（後に行う）テスト → コードレビューの順で処理する（§7、§9 Phase 5）。
+// 確定した行動を提出順に処理する。テストはそのコミット位置までに反映された状態を調べる（§7、§9 Phase 5）。
 import type { Area, AreaState } from './areas.ts';
 import { isImplementation, type Action, type CardKind } from './cards.ts';
 import type { Player } from './game.ts';
@@ -7,7 +7,7 @@ import { progressBonus } from './roles.ts';
 import type { Random } from '../types/random.ts';
 
 export type CommitResult =
-  | { kind: 'NOT_MERGED' }
+  | { kind: 'NOT_MERGED'; reason?: 'AREA_COMPLETE' }
   | { kind: 'FIX'; fixed: boolean }
   | { kind: 'TEST'; counts: { area: Area; bugs: number }[] }
   | { kind: 'REVIEW'; commitId: number; bug: boolean };
@@ -32,9 +32,10 @@ export function implement(
   bonus = 0,
   bugMultiplier = 1,
 ): { progress: number; bug: boolean } {
+  if (target.done >= target.required) return { progress: 0, bug: false };
   const ai = action.card === 'AI_IMPLEMENT';
   const before = target.done;
-  target.done = Math.min(target.required, target.done + (ai ? 3 : 1) + bonus);
+  target.done = Math.min(target.required, target.done + (ai ? 2 : 1) + bonus);
   const rate = Math.min(1, (ai ? 2 / 3 : 1 / 6) * bugMultiplier);
   const bug = action.injectBug || random() < rate;
   if (bug) target.bugs += 1;
@@ -46,51 +47,52 @@ interface Pipeline {
   players: readonly Player[];
   areas: AreaState[];
   commits: Commit[];
-  approvals: { by: string; target: string }[];
+  submissionOrder: readonly string[];
   abilityHistory: AbilityUse[];
 }
 
-/** 処理する順。同じ段の行動は参加順に処理する */
-const PIPELINE: readonly ((action: Action) => boolean)[] = [
-  (action) => action.card === 'TEST' && action.timing === 'BEFORE',
-  (action) => isImplementation(action.card),
-  (action) => action.card === 'FIX',
-  (action) => action.card === 'TEST' && action.timing === 'AFTER',
-  (action) => action.card === 'REVIEW',
-];
-
 export function runPipeline(game: Pipeline, random: Random): void {
-  for (const inStage of PIPELINE) {
-    for (const player of game.players) {
-      const action = player.submission?.executed;
-      if (action && inStage(action)) recordCommit(game, player, action, random);
-    }
+  const order = new Map(game.submissionOrder.map((id, index) => [id, index]));
+  const submitted = game.players.filter((player) => player.submission?.executed)
+    .sort((a, b) => (order.get(a.id) ?? -1) - (order.get(b.id) ?? -1));
+  const firstId = (game.commits.at(-1)?.id ?? 0) + 1;
+  const commits: Commit[] = [];
+  for (const [index, player] of submitted.entries()) {
+    const action = player.submission?.executed;
+    if (!action) continue;
+    const commit = recordCommit(game, player, action, random, firstId + index);
+    if (commit) commits.push(commit);
   }
+  game.commits.push(...commits);
 }
 
-function recordCommit(game: Pipeline, player: Player, action: Action, random: Random): void {
+function recordCommit(game: Pipeline, player: Player, action: Action, random: Random, id: number): Commit | undefined {
   const reviewed = action.card === 'REVIEW' ? game.commits.find((c) => c.id === action.commitId) : undefined;
   const area = action.card === 'REVIEW' ? reviewed?.area : action.area;
   const target = game.areas.find((state) => state.area === area);
   if (target === undefined) return;
 
   const commit: Commit = {
-    id: game.commits.length + 1, sprint: game.sprint, playerId: player.id,
+    id, sprint: game.sprint, playerId: player.id,
     card: action.card, area: target.area, progress: 0, bug: false, intentional: false,
   };
   applyCommit(game, player, action, commit, target, reviewed, random);
-  game.commits.push(commit);
+  return commit;
 }
 
 function applyCommit(
   game: Pipeline, player: Player, action: Action, commit: Commit, target: AreaState,
   reviewed: Commit | undefined, random: Random,
 ): void {
-  if ((isImplementation(action.card) || action.card === 'FIX') && !mayMerge(game, player)) {
+  if ((isImplementation(action.card) || action.card === 'FIX') && !player.canMerge) {
     commit.result = { kind: 'NOT_MERGED' };
     return;
   }
   if (isImplementation(action.card)) {
+    if (target.done >= target.required) {
+      commit.result = { kind: 'NOT_MERGED', reason: 'AREA_COMPLETE' };
+      return;
+    }
     const bonus = progressBonus(player.role, player.specialty, target.area);
     const outcome = implement(target, action, random, bonus, player.role === 'INCOMPETENT' ? 3 : 1);
     Object.assign(commit, outcome, { intentional: action.injectBug });
@@ -112,9 +114,4 @@ function applyCommit(
 
 function recordAbility(game: Pipeline, player: Player, detail: string): void {
   game.abilityHistory.push({ sprint: game.sprint, actorId: player.id, targetId: player.id, detail });
-}
-
-function mayMerge(game: Pipeline, player: Player): boolean {
-  return player.canMerge || game.approvals.some(({ by, target }) =>
-    target === player.id && by !== target && game.players.some((p) => p.id === by && p.canMerge));
 }

@@ -17,10 +17,11 @@ function gameWith(count: number): Game {
   return game;
 }
 
-function startedGame(count: number): Game {
+function startedGame(count: number, minimumRequired = 0): Game {
   const game = gameWith(count);
   assert.ok(game.start('player-1').ok);
   enterDevelopment(game);
+  for (const area of game.areas) area.required = Math.max(area.required, minimumRequired);
   return game;
 }
 
@@ -51,7 +52,7 @@ function playSprint(game: Game) {
 
 /** 最後まで遊んで終わったゲーム。乱数 0 なので、すべての実装でバグが入る */
 function finishedGame(count: number): Game {
-  const game = startedGame(count);
+  const game = startedGame(count, SPRINT_COUNT);
   for (let i = 0; i < SPRINT_COUNT; i++) playSprint(game);
   assert.equal(game.phase, 'FINISHED');
   return game;
@@ -85,6 +86,7 @@ describe('§10 情報の公開範囲', () => {
           customRoles: false,
         },
         management: null,
+        resolution: null,
         election: null,
         voteResult: null,
         mergeHistory: [],
@@ -120,15 +122,16 @@ describe('§10 情報の公開範囲', () => {
       ]);
     });
 
-    it('カードを出した人には submitted が付くが、出したカード・作業対象・バグ混入は含まない（§9 Phase 4）', () => {
+    it('カードの提出とパスを submitted に数え、選択内容は公開しない（§9 Phase 4）', () => {
       const game = startedGame(3);
       // 乱数 0 のとき、3人目が産業スパイ
       assert.ok(game.submit('player-3', { card: 'IMPLEMENT', area: 'INFRA', injectBug: true }).ok);
+      assert.ok(game.command(game.players[0]!, { kind: 'PASS' }).ok);
       const view = sharedView(game, NONE);
 
       assert.deepEqual(
         view.players.map((p) => p.submitted),
-        [false, false, true],
+        [true, false, true],
       );
       assertNotIncluded(view.players, ['IMPLEMENT', 'INFRA']);
       assertNotIncluded(view, ['injectBug', 'IMPLEMENT']);
@@ -140,21 +143,14 @@ describe('§10 情報の公開範囲', () => {
       assertNotIncluded(sharedView(game, NONE), ['bugs']);
     });
 
-    it('CI/CD のあと、コミットの番号・スプリント・使った人・カード・作業対象・進んだ工数が見える（§10）', () => {
+    it('CI/CD のあと、コミットの番号・スプリント・使った人・カード・作業対象が見え、進捗の増分は含まない（§10）', () => {
       const game = startedGame(3);
       playSprint(game);
       assert.deepEqual(sharedView(game, NONE).commits, [
-        { id: 1, sprint: 1, playerId: 'player-1', card: 'IMPLEMENT', area: 'FRONTEND', progress: 1 },
-        { id: 2, sprint: 1, playerId: 'player-2', card: 'IMPLEMENT', area: 'BACKEND', progress: 1 },
-        { id: 3, sprint: 1, playerId: 'player-3', card: 'IMPLEMENT', area: 'INFRA', progress: 1 },
+        { id: 1, sprint: 1, playerId: 'player-1', card: 'IMPLEMENT', area: 'FRONTEND' },
+        { id: 2, sprint: 1, playerId: 'player-2', card: 'IMPLEMENT', area: 'BACKEND' },
+        { id: 3, sprint: 1, playerId: 'player-3', card: 'IMPLEMENT', area: 'INFRA' },
       ]);
-    });
-
-    it('必要工数を消化し終わった領域へのコミットは、進んだ工数が0と見える', () => {
-      const game = startedGame(3);
-      game.areas[0]!.done = game.areas[0]!.required;
-      playSprint(game);
-      assert.equal(sharedView(game, NONE).commits[0]!.progress, 0);
     });
 
     it('振り返り（§9 Phase 6）では、準備完了にした人と、スプリントごとの CI/CD を終えた時点の進捗が見える', () => {
@@ -180,7 +176,7 @@ describe('§10 情報の公開範囲', () => {
     });
 
     it('最終スプリントの振り返りでも、コミットでバグが入ったか、意図的なバグ混入か、残存バグ数、役職を含まない', () => {
-      const game = startedGame(3);
+      const game = startedGame(3, SPRINT_COUNT);
       for (let i = 1; i < SPRINT_COUNT; i++) playSprint(game);
       submitAll(game);
       assert.equal(game.phase, 'RETRO');
@@ -190,7 +186,7 @@ describe('§10 情報の公開範囲', () => {
     });
 
     it('終わるまでは、コミットでバグが入ったか、意図的なバグ混入か、残存バグ数、役職を含まない', () => {
-      const game = startedGame(3);
+      const game = startedGame(3, SPRINT_COUNT);
       for (let i = 1; i < SPRINT_COUNT; i++) playSprint(game);
       const view = sharedView(game, NONE);
       assert.equal(view.result, null);
@@ -252,7 +248,6 @@ describe('§10 情報の公開範囲', () => {
         role: null,
         specialty: null,
         notices: [],
-        directMessages: [],
         hand: [],
         drawn: [],
         submission: null,
@@ -263,7 +258,6 @@ describe('§10 情報の公開範囲', () => {
         exchanged: false,
         managementTarget: null,
         crack: null,
-        approved: [],
       });
     });
 
@@ -345,25 +339,12 @@ describe('§10 情報の公開範囲', () => {
 });
 
 describe('§10 情報の公開範囲（チャット・管理・構成）', () => {
-  it('2人だけのメッセージは共有データに入らず、送った人と受け取った人の個人データにだけ入る', () => {
+  it('全員向けのメッセージは共有データで公開する', () => {
     const game = startedGame(3);
-    const [p1, p2, p3] = game.players as [Player, Player, Player];
+    const p1 = game.players[0]!;
     assert.ok(game.command(p1, { kind: 'CHAT', message: '全員へ' }).ok);
-    assert.ok(game.command(p1, { kind: 'CHAT', message: '内緒の話', to: p2.id }).ok);
 
     assert.deepEqual(sharedView(game, NONE).chat, [{ id: 1, playerId: p1.id, message: '全員へ' }]);
-    assertNotIncluded(sharedView(game, NONE), ['内緒の話']);
-    const dm = { id: 2, playerId: p1.id, to: p2.id, message: '内緒の話' };
-    assert.deepEqual(privateView(game, p1).directMessages, [dm]);
-    assert.deepEqual(privateView(game, p2).directMessages, [dm]);
-    assert.deepEqual(privateView(game, p3).directMessages, []);
-  });
-
-  it('自分宛てや参加していない人には2人だけのメッセージを送れない', () => {
-    const game = startedGame(3);
-    const me = game.players[0]!;
-    assert.ok(!game.command(me, { kind: 'CHAT', message: 'a', to: me.id }).ok);
-    assert.ok(!game.command(me, { kind: 'CHAT', message: 'a', to: 'nobody' }).ok);
   });
 
   it('管理フェーズでは確定した人数だけを出し、誰が確定したかは出さない', () => {
@@ -376,6 +357,18 @@ describe('§10 情報の公開範囲（チャット・管理・構成）', () =>
 
     const view = sharedView(game, NONE);
     assert.deepEqual(view.management, { confirmedCount: 1 });
+    assert.deepEqual(view.players.map((p) => p.ready), [false, false, false]);
+  });
+
+  it('開発の確定では提出済みの人数と区別し、確定した人数だけを出す', () => {
+    const game = startedGame(3);
+    for (const player of game.players) assert.ok(game.command(player, { kind: 'PASS' }).ok);
+    assert.equal(game.phase, 'RESOLUTION');
+    assert.deepEqual(sharedView(game, NONE).resolution, { confirmedCount: 0 });
+    assert.ok(game.command(game.players[1]!, { kind: 'READY' }).ok);
+
+    const view = sharedView(game, NONE);
+    assert.deepEqual(view.resolution, { confirmedCount: 1 });
     assert.deepEqual(view.players.map((p) => p.ready), [false, false, false]);
   });
 

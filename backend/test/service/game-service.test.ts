@@ -102,13 +102,16 @@ describe('§8 ゲームの準備', () => {
       assert.equal(result.ok ? undefined : result.error.kind, 'NOT_FOUND');
     });
 
-    it('ルール上参加できないときは REJECTED と理由を返す', () => {
+    it('接続中の同名プレイヤーとしては復帰できない', () => {
       const { service } = setup(['ABC234']);
-      unwrap(service.createGame('ホスト'));
+      const host = unwrap(service.createGame('ホスト'));
+      const disconnect = unwrap(service.subscribe('ABC234', host.playerId, host.token, () => {}));
       assert.deepEqual(service.joinGame('ABC234', 'ホスト'), {
         ok: false,
-        error: { kind: 'REJECTED', message: '同じ名前の人がすでに参加しています' },
+        error: { kind: 'REJECTED', message: 'この名前のプレイヤーは接続中です。元の画面を閉じ、オフラインになってからお試しください' },
       });
+      disconnect();
+      assert.equal(unwrap(service.joinGame('ABC234', 'ホスト')).playerId, host.playerId);
     });
   });
 

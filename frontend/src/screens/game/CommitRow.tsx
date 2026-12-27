@@ -9,15 +9,16 @@ interface Props {
   /** 作業した人の名前（自分なら「あなた」） */
   author: string | undefined;
   onSelect: () => void;
+  picking?: boolean;
 }
 
-export function CommitRow({ commit, author, onSelect }: Props) {
+export function CommitRow({ commit, author, onSelect, picking }: Props) {
   return (
-    <button type="button" className="commit" onClick={onSelect}>
+    <button type="button" className={picking ? 'commit is-pickable' : 'commit'} onClick={onSelect}>
       <span className="commit-dot" aria-hidden="true" />
       <span className="commit-hash">{commitHash(commit.id)}</span>
       <span className="commit-message">{commitSubject(commit)}</span>
-      <span className="commit-author">{author}</span>
+      <span className="commit-author">{author}{picking && <strong className="commit-pick">選ぶ</strong>}</span>
     </button>
   );
 }

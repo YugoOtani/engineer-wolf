@@ -4,8 +4,8 @@
 import type { SharedView } from '../../api.ts';
 import { ReviewList, type ReviewItem } from '../../components/ReviewList.tsx';
 import { SheetHeader } from '../../components/SheetHeader.tsx';
-import { commitHash, commitMessage, commitResult } from '../../commitText.ts';
-import { AREA_CODES, CARD_LABELS, isImplementation } from '../../labels.ts';
+import { commitCardLabel, commitHash, commitMessage, commitResult } from '../../commitText.ts';
+import { AREA_CODES } from '../../labels.ts';
 import { CommitRow } from './CommitRow.tsx';
 
 type Commit = SharedView['commits'][number];
@@ -45,8 +45,7 @@ function detailItems(commit: Commit, author: string): ReviewItem[] {
     { name: 'ブランチ', value: `feature/${AREA_CODES[commit.area]}` },
     { name: '作業者', value: author },
     { name: 'スプリント', value: `Sprint ${commit.sprint}` },
-    { name: 'カード', value: CARD_LABELS[commit.card] },
-    ...(isImplementation(commit.card) ? [{ name: '進捗', value: `+${commit.progress}` }] : []),
+    { name: 'カード', value: commitCardLabel(commit.card) },
     { name: 'CI/CD', value: commitResult(commit) ?? 'マージ済み' },
   ];
 }

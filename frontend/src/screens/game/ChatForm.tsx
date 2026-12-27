@@ -1,4 +1,4 @@
-// チャットのメッセージを送る欄。to があれば、その人と2人だけのメッセージにする
+// 全員にチャットのメッセージを送る欄
 
 import { useState } from 'react';
 
@@ -9,24 +9,22 @@ import { useGameCommand } from './useGameCommand.ts';
 interface Props {
   session: Session;
   turn: number;
-  to: string | undefined;
-  placeholder: string;
   onChanged: () => void;
 }
 
-export function ChatForm({ session, turn, to, placeholder, onChanged }: Props) {
+export function ChatForm({ session, turn, onChanged }: Props) {
   const [message, setMessage] = useState('');
   const { send, pending, error } = useGameCommand(session, turn, onChanged);
 
   async function submit() {
-    if (await send({ kind: 'CHAT', message, ...(to !== undefined && { to }) })) setMessage('');
+    if (await send({ kind: 'CHAT', message })) setMessage('');
   }
 
   return (
     <form className="chat-form" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
       <ErrorMessage message={error} />
       <div className="chat-form-row">
-        <input aria-label={placeholder} placeholder={placeholder} maxLength={200}
+        <input aria-label="全員へのメッセージ" placeholder="全員へのメッセージ" maxLength={200}
           value={message} disabled={pending} onChange={(event) => setMessage(event.target.value)} />
         <button className="button-secondary" disabled={pending || !message.trim()}>送信</button>
       </div>

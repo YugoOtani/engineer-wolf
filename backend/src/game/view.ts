@@ -1,5 +1,6 @@
 // 情報の公開範囲（§10、§12）。ゲームの内部状態を直接 API へ出さない。
 import { createAreas, type Area } from './areas.ts';
+import { handBeforeSubmission } from './management.ts';
 import type { Action, CardKind } from './cards.ts';
 import type { Commit, CommitResult } from './cicd.ts';
 import type { Game, Notice, Phase, Player, SprintProgress } from './game.ts';
@@ -22,7 +23,8 @@ export interface SharedAreaView {
 }
 
 export type SprintProgressView = SprintProgress;
-export type SharedCommitView = Pick<Commit, 'id' | 'sprint' | 'playerId' | 'card' | 'area' | 'progress'> & {
+export type SharedCommitView = Pick<Commit, 'id' | 'sprint' | 'playerId' | 'card' | 'area'> & {
+  card: Exclude<CardKind, 'AI_IMPLEMENT'>;
   result?: CommitResult;
 };
 
@@ -57,8 +59,10 @@ export interface SharedView {
   deadline: number | null;
   pmId: string | null;
   settings: SettingsView;
-  /** 管理フェーズで確定した人数。誰が確定したかは出さない（特殊役職だけ時間がかかるので、正体が透ける） */
+  /** 管理フェーズで確定した人数。誰が確定したかは出さない */
   management: { confirmedCount: number } | null;
+  /** 開発の確定フェーズで確定した人数。誰が確定したかは出さない */
+  resolution: { confirmedCount: number } | null;
   election: { candidates: string[]; runoff: boolean; voteCount: number } | null;
   /** 直前の投票の結果（候補者ごとの得票数）。誰が誰に入れたかは出さない */
   voteResult: VoteResult | null;
@@ -76,8 +80,6 @@ export interface PrivateView {
   role: Role | null;
   specialty: Specialist | null;
   notices: Notice[];
-  /** 自分が送ったか受け取った、2人だけのメッセージ */
-  directMessages: { id: number; playerId: string; to: string; message: string }[];
   hand: CardKind[];
   /** 直前に手札を補充したときに引いたカード */
   drawn: CardKind[];
@@ -89,11 +91,12 @@ export interface PrivateView {
   exchanged: boolean;
   managementTarget: string | null;
   crack: CrackOperation | null;
-  approved: string[];
+  crackTarget?: { hand: CardKind[]; submission: Action | null };
 }
 
 export function sharedView(game: Game, connected: ReadonlySet<string>): SharedView {
   const openReady = game.phase === 'PLANNING' || game.phase === 'RETRO';
+  const confirmedCount = game.players.filter((p) => p.ready).length;
   return {
     gameId: game.id,
     phase: game.phase,
@@ -105,7 +108,8 @@ export function sharedView(game: Game, connected: ReadonlySet<string>): SharedVi
     deadline: game.deadline,
     pmId: game.pmId,
     settings: settingsView(game),
-    management: game.phase === 'MANAGEMENT' ? { confirmedCount: game.players.filter((p) => p.ready).length } : null,
+    management: game.phase === 'MANAGEMENT' ? { confirmedCount } : null,
+    resolution: game.phase === 'RESOLUTION' ? { confirmedCount } : null,
     election: electionView(game),
     voteResult: game.voteResult && voteResultView(game.voteResult),
     mergeHistory: game.mergeHistory.map(({ sprint, pmId, target, change }) => ({ sprint, pmId, target, change })),
@@ -144,13 +148,14 @@ function voteResultView({ runoff, counts, pmId, drawn }: VoteResult): VoteResult
 }
 
 function commitView(commit: Commit): SharedCommitView {
-  const { id, sprint, playerId, card, area, progress } = commit;
-  return { id, sprint, playerId, card, area, progress, ...(commit.result && { result: commitResultView(commit.result) }) };
+  const { id, sprint, playerId, area } = commit;
+  const card = commit.card === 'AI_IMPLEMENT' ? 'IMPLEMENT' : commit.card;
+  return { id, sprint, playerId, card, area, ...(commit.result && { result: commitResultView(commit.result) }) };
 }
 
 function commitResultView(result: CommitResult): CommitResult {
   switch (result.kind) {
-    case 'NOT_MERGED': return { kind: 'NOT_MERGED' };
+    case 'NOT_MERGED': return { kind: 'NOT_MERGED', ...(result.reason && { reason: result.reason }) };
     case 'FIX': return { kind: 'FIX', fixed: result.fixed };
     case 'TEST': return { kind: 'TEST', counts: result.counts.map(({ area, bugs }) => ({ area, bugs })) };
     case 'REVIEW': return { kind: 'REVIEW', commitId: result.commitId, bug: result.bug };
@@ -170,13 +175,19 @@ function resultView(game: Game): ResultView | null {
 }
 
 export function privateView(game: Game, me: Player): PrivateView {
+  const target = game.phase === 'RESOLUTION' && me.role === 'CRACKER'
+    ? game.players.find((player) => player.id === me.managementTarget)
+    : undefined;
+  const protectedTarget = target && game.players.some((player) => player.role === 'SECURITY' && player.managementTarget === target.id);
   return {
+    ...(target && !protectedTarget && { crackTarget: {
+      hand: handBeforeSubmission(target),
+      submission: target.submission ? actionView({ ...target.submission.chosen, injectBug: false }) : null,
+    } }),
     revision: game.revision,
     role: me.role === 'INCOMPETENT' ? (me.specialty ?? 'ENGINEER') : (me.role ?? null),
     specialty: me.role === 'INSIDER' ? (me.specialty ?? null) : null,
     notices: me.notices.map(noticeView),
-    directMessages: game.directMessages.filter((m) => m.playerId === me.id || m.to === me.id)
-      .map(({ id, playerId, to, message }) => ({ id, playerId, to, message })),
     hand: [...me.hand],
     drawn: [...(me.drawn ?? [])],
     submission: me.submission ? actionView(me.submission.chosen) : null,
@@ -187,8 +198,9 @@ export function privateView(game: Game, me: Player): PrivateView {
     passed: me.passed === true,
     exchanged: me.exchanged === true,
     managementTarget: me.managementTarget ?? null,
-    crack: me.crack ? { ...me.crack } : null,
-    approved: game.approvals.filter((approval) => approval.by === me.id).map((approval) => approval.target),
+    crack: me.crack?.kind === 'CHANGE_CARD' && me.crack.action
+      ? { ...me.crack, action: actionView(me.crack.action) }
+      : me.crack ? { ...me.crack } : null,
   };
 }
 
@@ -199,6 +211,6 @@ function noticeView({ sprint, message, details }: Notice): Notice {
 
 function actionView(action: Action): Action {
   if (action.card === 'REVIEW') return { card: action.card, commitId: action.commitId, injectBug: false };
-  if (action.card === 'TEST') return { card: action.card, area: action.area, injectBug: false, timing: action.timing };
+  if (action.card === 'TEST') return { card: action.card, area: action.area, injectBug: false };
   return { card: action.card, area: action.area, injectBug: action.injectBug };
 }

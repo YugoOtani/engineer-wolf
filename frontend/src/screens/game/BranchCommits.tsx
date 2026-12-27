@@ -7,6 +7,7 @@ import type { SharedView } from '../../api.ts';
 import { testedBugs } from '../../commitText.ts';
 import { CommitRow } from './CommitRow.tsx';
 import { TestMarker } from './TestMarker.tsx';
+import type { CommitPicker } from './Branches.tsx';
 
 type Commit = SharedView['commits'][number];
 
@@ -16,16 +17,18 @@ interface Props {
   /** プレイヤーの ID から、出す名前（自分なら「あなた」） */
   names: ReadonlyMap<string, string>;
   showSprints: boolean;
+  sprintGains?: ReadonlyMap<number, number> | undefined;
+  commitPicker?: CommitPicker | undefined;
   onSelect: (id: number) => void;
 }
 
-export function BranchCommits({ area, commits, names, showSprints, onSelect }: Props) {
+export function BranchCommits({ area, commits, names, showSprints, sprintGains, onSelect, commitPicker }: Props) {
   if (commits.length === 0) return null;
   return (
     <ol className="branch-commits" aria-label="コミット">
       {commits.map((c, i) => (
-        <BranchEntry key={c.id} commit={c} area={area} names={names} onSelect={onSelect}
-          sprintHeading={showSprints && c.sprint !== commits[i - 1]?.sprint} />
+        <BranchEntry key={c.id} commit={c} area={area} names={names} onSelect={onSelect} commitPicker={commitPicker}
+          sprintHeading={showSprints && c.sprint !== commits[i - 1]?.sprint} sprintGain={sprintGains?.get(c.sprint)} />
       ))}
     </ol>
   );
@@ -37,18 +40,23 @@ interface EntryProps {
   names: ReadonlyMap<string, string>;
   /** このコミットの前にスプリントの見出しを出すか */
   sprintHeading: boolean;
+  sprintGain: number | undefined;
+  commitPicker?: CommitPicker | undefined;
   onSelect: (id: number) => void;
 }
 
-function BranchEntry({ commit, area, names, sprintHeading, onSelect }: EntryProps) {
+function BranchEntry({ commit, area, names, sprintHeading, sprintGain, onSelect, commitPicker }: EntryProps) {
   const bugs = testedBugs(commit, area);
   const author = names.get(commit.playerId);
+  const pick = commitPicker?.ids.has(commit.id) ? () => commitPicker.onSelect(commit.id) : undefined;
   return (
     <li>
-      {sprintHeading && <span className="sprint-marker">Sprint {commit.sprint}</span>}
+      {sprintHeading && <span className="sprint-marker">Sprint {commit.sprint}
+        {sprintGain !== undefined && <> <b className="branch-gain">+{sprintGain}</b></>}
+      </span>}
       {bugs !== undefined
         ? <TestMarker bugs={bugs} author={author} onSelect={() => onSelect(commit.id)} />
-        : <CommitRow commit={commit} author={author} onSelect={() => onSelect(commit.id)} />}
+        : <CommitRow commit={commit} author={author} onSelect={pick ?? (() => onSelect(commit.id))} picking={pick !== undefined} />}
     </li>
   );
 }

@@ -4,33 +4,31 @@
 
 import { useState, type ReactNode } from 'react';
 
-import type { PrivateView, SharedView } from '../../api.ts';
+import type { SharedView } from '../../api.ts';
 import type { Session } from '../../session.ts';
 import { useStoredValue } from '../../useStoredValue.ts';
 import { ChatContext } from './chatContext.ts';
-import { allMessages, unreadCount, type SeenMarks } from './chatMessages.ts';
 import { ChatSheet } from './ChatSheet.tsx';
 
 interface Props {
   session: Session;
   shared: SharedView;
-  me: PrivateView;
   chatting: boolean;
   onChanged: () => void;
   children: ReactNode;
 }
 
-export function ChatProvider({ session, shared, me, chatting, onChanged, children }: Props) {
+export function ChatProvider({ session, shared, chatting, onChanged, children }: Props) {
   const [open, setOpen] = useState(false);
-  const [seen, setSeen] = useStoredValue<SeenMarks>(`engineer-wolf:chat-seen:${session.gameId}:${session.playerId}`, {});
-  const entries = allMessages(shared, me);
-  const unread = unreadCount(entries, seen, session.playerId);
+  const [seen, setSeen] = useStoredValue<{ ALL?: number }>(`engineer-wolf:chat-seen:${session.gameId}:${session.playerId}`, {});
+  const lastSeen = seen.ALL ?? 0;
+  const unread = shared.chat.filter((entry) => entry.playerId !== session.playerId && entry.id > lastSeen).length;
 
   return (
     <ChatContext.Provider value={chatting ? { unread, open: () => setOpen(true) } : null}>
       {children}
       {chatting && open && (
-        <ChatSheet session={session} shared={shared} entries={entries} seen={seen} onSeen={setSeen}
+        <ChatSheet session={session} shared={shared} lastSeen={lastSeen} onSeen={(id) => setSeen({ ALL: id })}
           onChanged={onChanged} onClose={() => setOpen(false)} />
       )}
     </ChatContext.Provider>

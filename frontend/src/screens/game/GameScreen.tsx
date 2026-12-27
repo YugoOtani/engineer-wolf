@@ -21,19 +21,18 @@ interface Props {
   /** 鍵ボタンの「確かめたか」を、プレイヤーごとに分けて残すために使う */
   session: Session;
   phaseLabel: string;
-  /** 見出しの右に出す進み具合（「投票 3/6」など） */
-  status?: ReactNode;
   /** ゲームから抜けたあとに呼ぶ（最初の画面に戻るため） */
   onLeave: () => void;
   children: ReactNode;
 }
 
-export function GameScreen({ shared, me, session, phaseLabel, status, onLeave, children }: Props) {
+export function GameScreen({ shared, me, session, phaseLabel, onLeave, children }: Props) {
   // 本人宛ての通知を何件目まで見たか。-1 は自分だけの情報を一度も開いていない
   const [seen, setSeen] = useStoredValue(`engineer-wolf:notices-seen:${shared.gameId}:${session.playerId}`, -1);
   const [privateOpen, setPrivateOpen] = useState(me !== null && seen < 0);
   const noticeCount = me?.notices.length ?? 0;
   const [menuOpen, setMenuOpen] = useState(false);
+  const progress = phaseProgress(shared);
 
   function closePrivate() {
     setSeen(noticeCount);
@@ -45,7 +44,7 @@ export function GameScreen({ shared, me, session, phaseLabel, status, onLeave, c
       <GameHeader
         sprint={shared.sprint}
         sprintCount={shared.sprintCount}
-        status={status}
+        status={progress && <>{progress.label} <b>{progress.done}/{shared.players.length}</b></>}
         unseenNotices={Math.max(0, noticeCount - Math.max(0, seen))}
         onOpenPrivate={me === null ? undefined : () => setPrivateOpen(true)}
         onOpenMenu={() => setMenuOpen(true)}
@@ -58,4 +57,20 @@ export function GameScreen({ shared, me, session, phaseLabel, status, onLeave, c
       {menuOpen && <GameMenu shared={shared} onClose={() => setMenuOpen(false)} onLeave={onLeave} />}
     </div>
   );
+}
+
+function phaseProgress(shared: SharedView): { label: string; done: number } | undefined {
+  switch (shared.phase) {
+    case 'ELECTION':
+      return { label: '投票', done: shared.election?.voteCount ?? 0 };
+    case 'PLANNING':
+    case 'RETRO':
+      return { label: '準備', done: shared.players.filter((player) => player.ready).length };
+    case 'MANAGEMENT':
+      return { label: '確定', done: shared.management?.confirmedCount ?? 0 };
+    case 'DEVELOPMENT':
+      return { label: '提出', done: shared.players.filter((player) => player.submitted).length };
+    case 'RESOLUTION':
+      return { label: '確定', done: shared.resolution?.confirmedCount ?? 0 };
+  }
 }

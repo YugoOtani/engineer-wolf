@@ -18,10 +18,22 @@ interface Props {
 export function JoinGameForm({ name, initialGameId, onNameChange, onEnter }: Props) {
   const [gameId, setGameId] = useState(initialGameId);
   const [error, setError] = useState<string | null>(null);
+  const [joining, setJoining] = useState(false);
 
   async function joinGame(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
-    const res = await api.games[':gameId'].players.$post({ param: { gameId }, json: { name: name.trim() } });
+    if (joining) return;
+    setJoining(true);
+    setError(null);
+    try {
+      await enterGame(gameId.trim(), name.trim());
+    } finally {
+      setJoining(false);
+    }
+  }
+
+  async function enterGame(gameId: string, playerName: string) {
+    const res = await api.games[':gameId'].players.$post({ param: { gameId }, json: { name: playerName } });
     if (!res.ok) {
       setError((await res.json()).error);
       return;
@@ -42,7 +54,7 @@ export function JoinGameForm({ name, initialGameId, onNameChange, onEnter }: Pro
         autoComplete="off"
         required
       />
-      <button type="submit" className="button-primary" disabled={name.trim() === '' || gameId === ''}>
+      <button type="submit" className="button-primary" disabled={joining || name.trim() === '' || gameId.trim() === ''}>
         参加する
       </button>
       <ErrorMessage message={error} />

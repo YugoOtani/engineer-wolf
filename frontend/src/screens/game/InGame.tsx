@@ -15,7 +15,7 @@ export function InGame({ session, onLeave }: { session: Session; onLeave: () => 
   if (state !== null) {
     const chatting = state.shared.phase !== 'LOBBY' && state.shared.phase !== 'FINISHED';
     return (
-      <ChatProvider session={session} shared={state.shared} me={state.private} chatting={chatting} onChanged={reload}>
+      <ChatProvider session={session} shared={state.shared} chatting={chatting} onChanged={reload}>
         <PhaseScreen session={session} state={state} onChanged={reload} onLeave={onLeave} />
         {/* フェーズごとの画面の上に重ねる。フェーズが変わっても作り直さない */}
         {chatting && <SprintTransition shared={state.shared} me={state.private} session={session} />}

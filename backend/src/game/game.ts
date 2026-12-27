@@ -5,7 +5,7 @@ import { err, ok, type Result } from '../types/result.ts';
 import { createAreas, type Area, type AreaState } from './areas.ts';
 import { drawCards, HAND_SIZE, isImplementation, type Action, type CardKind, type Submission } from './cards.ts';
 import { runPipeline, type Commit } from './cicd.ts';
-import { recordManagement, reportMonitoring, resolveCracking, type AbilityUse } from './management.ts';
+import { handBeforeSubmission, recordManagement, reportMonitoring, resolveCracking, type AbilityUse } from './management.ts';
 import { judgeRelease } from './release.ts';
 import { dealRoles, hiddenSpecialist, MIN_PLAYERS, type Role, type Specialist, type Team } from './roles.ts';
 import { checkComposition, checkSettings, defaultSettings, type GameSettings } from './settings.ts';
@@ -54,10 +54,7 @@ interface Vote { by: string; target: string }
 interface MergeDecision { target: string; change: MergeChange }
 interface MergeEvent extends MergeDecision { sprint: number; pmId: string }
 interface ChatMessage { id: number; playerId: string; message: string }
-/** 2人だけのメッセージ。送った人と受け取った人にだけ見せる */
-interface DirectMessage extends ChatMessage { to: string }
 const CHAT_LIMIT = 100;
-const DIRECT_MESSAGE_LIMIT = 300;
 type GameSnapshot = {
   [Key in keyof Game as Game[Key] extends (...args: never[]) => unknown ? never : Key]: Game[Key];
 };
@@ -74,6 +71,7 @@ export class Game {
   deadline: number | null = null;
   areas: AreaState[] = [];
   readonly commits: Commit[] = [];
+  readonly submissionOrder: string[] = [];
   readonly progress: SprintProgress[] = [];
   winner?: Team;
   pmId: string | null = null;
@@ -82,12 +80,10 @@ export class Game {
   votes: Vote[] = [];
   /** 直前の投票の結果。次のスプリントの選挙が始まると消す */
   voteResult: VoteResult | null = null;
-  approvals: Vote[] = [];
   mergeDecision?: MergeDecision;
   readonly mergeHistory: MergeEvent[] = [];
   readonly abilityHistory: AbilityUse[] = [];
   readonly chat: ChatMessage[] = [];
-  readonly directMessages: DirectMessage[] = [];
   settings: GameSettings = defaultSettings();
   #random: Random;
   #now: () => number;
@@ -105,7 +101,12 @@ export class Game {
   }
 
   static restore(state: GameSnapshot, random: Random = Math.random, now: () => number = Date.now): Game {
-    return Object.assign(new Game(state.id, state.players[0], random, now), structuredClone(state));
+    const { directMessages: _directMessages, approvals: _approvals, ...saved } = state as GameSnapshot & { directMessages?: unknown; approvals?: unknown };
+    const game = Object.assign(new Game(saved.id, saved.players[0], random, now), structuredClone(saved));
+    for (const player of game.players) {
+      if ((player.crack as { kind: string } | undefined)?.kind === 'VIEW_HAND') player.crack = undefined;
+    }
+    return game;
   }
 
   join(player: Player): Result<Credentials> {
@@ -171,6 +172,7 @@ export class Game {
     const handIndex = player.hand.indexOf(action.card);
     player.hand.splice(handIndex, 1);
     player.submission = { chosen: action, executed: action, handIndex };
+    this.submissionOrder.push(player.id);
     this.#checkDevelopment();
     return ok(undefined);
   }
@@ -195,11 +197,10 @@ export class Game {
       case 'READY': return this.#ready(player);
       case 'UNREADY': return this.cancelReady(player.id);
       case 'MANAGE': return this.#manage(player, command);
-      case 'APPROVE': return this.#approve(player, command.target);
       case 'CRACK': return this.#chooseCrack(player, command.operation);
       case 'EXCHANGE': return this.#exchange(player, command.slot);
       case 'PASS': return this.#pass(player);
-      case 'CHAT': return this.#postChat(player, command.message, command.to);
+      case 'CHAT': return this.#postChat(player, command.message);
     }
   }
 
@@ -211,6 +212,10 @@ export class Game {
     if (!player.hand.includes(action.card)) return err('そのカードは手札にありません');
     if (action.injectBug && player.role !== 'SPY') return err('意図的なバグ混入は産業スパイだけが選べます');
     if (action.injectBug && !isImplementation(action.card)) return err('意図的なバグ混入は実装時に選べます');
+    const target = 'area' in action ? this.areas.find(({ area }) => area === action.area) : undefined;
+    if (isImplementation(action.card) && target && target.done >= target.required) {
+      return err('必要工数を消化した領域には実装できません');
+    }
     if (action.card === 'REVIEW' && !this.isReviewTarget(action.commitId)) {
       return err('過去の反映済み実装コミットを選んでください');
     }
@@ -285,19 +290,21 @@ export class Game {
     if (operation.kind === 'CHANGE_COMMIT' && !this.isReviewTarget(operation.commitId)) {
       return err('過去の反映済み実装コミットを選んでください');
     }
+    if (operation.kind === 'CHANGE_CARD' && operation.action) {
+      const target = this.#player(player.managementTarget);
+      if (target && this.players.some((p) => p.role === 'SECURITY' && p.managementTarget === target.id)) {
+        return err('対象の手札を確認できません');
+      }
+      if (!target?.submission || handBeforeSubmission(target)[operation.slot] !== operation.action.card) {
+        return err('対象の手札からカードを選んでください');
+      }
+      const checked = this.#checkAction({ ...target, hand: handBeforeSubmission(target) }, { ...operation.action, injectBug: false });
+      if (!checked.ok) return checked;
+      if (operation.action.injectBug && !isImplementation(operation.action.card)) {
+        return err('意図的なバグ混入は実装時に選べます');
+      }
+    }
     player.crack = operation;
-    return ok(undefined);
-  }
-
-  #approve(player: Player, target: string): Result<void> {
-    if (this.phase !== 'RESOLUTION' || player.ready || !player.canMerge || player.id === target) {
-      return err('いまはマージを承認できません');
-    }
-    const recipient = this.#player(target);
-    if (!recipient || recipient.canMerge) return err('マージ権限のない参加者を選んでください');
-    if (!this.approvals.some((a) => a.by === player.id && a.target === target)) {
-      this.approvals.push({ by: player.id, target });
-    }
     return ok(undefined);
   }
 
@@ -317,22 +324,13 @@ export class Game {
     return ok(undefined);
   }
 
-  #postChat(player: Player, text: string, to: string | undefined): Result<void> {
+  #postChat(player: Player, text: string): Result<void> {
     if (this.phase === 'LOBBY' || this.phase === 'FINISHED') return err('いまはチャットを送れません');
     const message = text.trim();
     if (!message || message.length > 200) return err('200文字までのメッセージを入力してください');
-    if (to === undefined) {
-      pushLimited(this.chat, { id: this.#nextChatId(), playerId: player.id, message }, CHAT_LIMIT);
-      return ok(undefined);
-    }
-    if (to === player.id || !this.#player(to)) return err('メッセージを送る相手を選び直してください');
-    pushLimited(this.directMessages, { id: this.#nextChatId(), playerId: player.id, to, message }, DIRECT_MESSAGE_LIMIT);
+    const id = (this.chat.at(-1)?.id ?? 0) + 1;
+    pushLimited(this.chat, { id, playerId: player.id, message }, CHAT_LIMIT);
     return ok(undefined);
-  }
-
-  /** 全員宛てと2人だけのメッセージに、送った順の通し番号を付ける */
-  #nextChatId(): number {
-    return Math.max(this.chat.at(-1)?.id ?? 0, this.directMessages.at(-1)?.id ?? 0) + 1;
   }
 
   #ready(player: Player): Result<void> {
@@ -400,12 +398,12 @@ export class Game {
 
   #nextSprint(): void {
     this.sprint += 1;
+    this.submissionOrder.length = 0;
     this.pmId = null;
     this.candidates = this.players.map((player) => player.id);
     this.runoff = false;
     this.votes = [];
     this.voteResult = null;
-    this.approvals = [];
     this.mergeDecision = undefined;
     this.#enter('ELECTION');
   }

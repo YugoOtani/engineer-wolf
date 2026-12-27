@@ -18,7 +18,8 @@ export function CreateGameForm({ name, onNameChange, onEnter }: Props) {
 
   async function createGame(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
-    const res = await api.games.$post({ json: { name: name.trim() } });
+    const playerName = name.trim();
+    const res = await api.games.$post({ json: { name: playerName } });
     if (!res.ok) {
       setError((await res.json()).error);
       return;
